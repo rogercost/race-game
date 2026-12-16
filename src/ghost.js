@@ -1,0 +1,183 @@
+import { wrapAngle } from './track.js';
+
+const STORAGE_KEY = 'coastal-hotlap-v1';
+const RECORD_HZ = 20;
+const MAX_HISTORY = 6;
+
+function round(v, digits = 3) {
+  const m = 10 ** digits;
+  return Math.round(v * m) / m;
+}
+
+function memoryStorage() {
+  let mem = null;
+  return {
+    getItem: () => mem,
+    setItem: (_k, v) => { mem = v; },
+  };
+}
+
+function getStorage() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const probe = '__coastal_probe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      return localStorage;
+    }
+  } catch {
+    // Private mode / storage disabled — fall back to memory.
+  }
+  return memoryStorage();
+}
+
+function validSamples(samples) {
+  if (!Array.isArray(samples) || samples.length < 2) return false;
+  for (const s of samples) {
+    if (!Array.isArray(s) || s.length < 5) return false;
+    for (let i = 0; i < 5; i++) if (!Number.isFinite(s[i])) return false;
+  }
+  return true;
+}
+
+export function emptySave() {
+  return { best: null, history: [] };
+}
+
+/** Load the saved best lap (with ghost) and attempt history. */
+export function loadSave() {
+  const storage = getStorage();
+  try {
+    const raw = storage.getItem(STORAGE_KEY);
+    if (!raw) return emptySave();
+    const data = JSON.parse(raw);
+    const save = emptySave();
+    if (data && data.best && Number.isFinite(data.best.time) && data.best.time > 0 && validSamples(data.best.samples)) {
+      save.best = { time: data.best.time, samples: data.best.samples, date: data.best.date ?? null };
+    }
+    if (Array.isArray(data?.history)) {
+      save.history = data.history
+        .filter((h) => h && Number.isFinite(h.time) && h.time > 0)
+        .slice(0, MAX_HISTORY)
+        .map((h) => ({ time: h.time, date: h.date ?? null }));
+    }
+    return save;
+  } catch {
+    return emptySave();
+  }
+}
+
+function persist(save) {
+  try {
+    getStorage().setItem(STORAGE_KEY, JSON.stringify(save));
+  } catch {
+    // Ignore quota / privacy errors.
+  }
+}
+
+/**
+ * Commit a finished lap: update history, and replace the best (and ghost) if
+ * this run is faster. Returns the new save plus comparison info.
+ */
+export function commitRun(previousSave, { time, samples }) {
+  const save = {
+    best: previousSave.best ? { ...previousSave.best } : null,
+    history: previousSave.history ? previousSave.history.map((h) => ({ ...h })) : [],
+  };
+  const prevBestTime = save.best ? save.best.time : null;
+  const roundedTime = round(time, 3);
+  const isNewBest = prevBestTime === null || roundedTime < prevBestTime;
+  const date = new Date().toISOString();
+  if (isNewBest) {
+    save.best = { time: roundedTime, samples, date };
+  }
+  save.history = [{ time: roundedTime, date }, ...save.history].slice(0, MAX_HISTORY);
+  persist(save);
+  return {
+    save,
+    isNewBest,
+    delta: prevBestTime === null ? null : roundedTime - prevBestTime,
+    prevBestTime,
+  };
+}
+
+/** Records a run's car transform at a fixed rate for ghost playback. */
+export class LapRecorder {
+  constructor(car) {
+    this.samples = [[0, round(car.x), round(car.z), round(car.heading, 4), 0]];
+    this.nextT = 1 / RECORD_HZ;
+    this.interval = 1 / RECORD_HZ;
+  }
+
+  update(elapsed, car) {
+    let guard = 0;
+    while (elapsed >= this.nextT && guard < 8) {
+      this.samples.push([round(this.nextT), round(car.x), round(car.z), round(car.heading, 4), round(car.progress, 2)]);
+      this.nextT += this.interval;
+      guard++;
+    }
+  }
+
+  finish(elapsed, car) {
+    if (elapsed >= this.nextT) {
+      this.samples.push([round(this.nextT), round(car.x), round(car.z), round(car.heading, 4), round(car.progress, 2)]);
+    }
+    this.samples.push([round(elapsed), round(car.x), round(car.z), round(car.heading, 4), round(car.progress, 2)]);
+    // Ensure the final sample carries the finish time exactly and a monotonic progress value.
+    const last = this.samples[this.samples.length - 1];
+    last[0] = round(elapsed);
+    return this.samples;
+  }
+}
+
+/** Replays a recorded lap: positional interpolation by time, time lookup by progress. */
+export class GhostPlayer {
+  constructor(samples) {
+    this.samples = samples;
+  }
+
+  sampleAt(t) {
+    const s = this.samples;
+    if (!s.length) return null;
+    if (t <= s[0][0]) return { x: s[0][1], z: s[0][2], heading: s[0][3] };
+    const last = s[s.length - 1];
+    if (t >= last[0]) return null; // ghost has finished
+    // Advance-friendly binary search.
+    let lo = 0;
+    let hi = s.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (s[mid][0] <= t) lo = mid;
+      else hi = mid;
+    }
+    const a = s[lo];
+    const b = s[hi];
+    const span = b[0] - a[0] || 1;
+    const k = (t - a[0]) / span;
+    return {
+      x: a[1] + (b[1] - a[1]) * k,
+      z: a[2] + (b[2] - a[2]) * k,
+      heading: a[3] + wrapAngle(b[3] - a[3]) * k,
+    };
+  }
+
+  /** Time at which the ghost reached a given track progress (metres). */
+  timeAtProgress(p) {
+    const s = this.samples;
+    if (!s.length) return 0;
+    if (p <= s[0][4]) return s[0][0];
+    const last = s[s.length - 1];
+    if (p >= last[4]) return last[0];
+    let lo = 0;
+    let hi = s.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (s[mid][4] <= p) lo = mid;
+      else hi = mid;
+    }
+    const a = s[lo];
+    const b = s[hi];
+    const span = b[4] - a[4] || 1;
+    return a[0] + (b[0] - a[0]) * ((p - a[4]) / span);
+  }
+}

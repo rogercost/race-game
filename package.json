@@ -1,0 +1,19 @@
+{
+  "name": "coastal-hot-lap",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A sunny, low-poly top-down time trial: one roadster, one cliffside circuit, one perfect lap.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}
