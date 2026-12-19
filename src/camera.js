@@ -15,14 +15,16 @@ export class ChaseCamera {
     this.trauma = 0;
     this.menuTime = 0;
     this.menuAngle = 2.38;
+    // Pulled back and tilted further ahead than the original prototype so
+    // upcoming corners and braking zones stay in view.
     this.follow = {
-      heightBase: 30,
-      heightSpeed: 5.0,
-      backBase: 11.2,
-      backSpeed: 3.0,
-      aheadBase: 6.2,
-      aheadSpeed: 3.0,
-      fovBase: 39,
+      heightBase: 36,
+      heightSpeed: 5.5,
+      backBase: 15,
+      backSpeed: 3.5,
+      aheadBase: 9.5,
+      aheadSpeed: 4.0,
+      fovBase: 40,
       fovSpeed: 5.0,
     };
   }
@@ -48,7 +50,7 @@ export class ChaseCamera {
       targetYaw = car.heading;
     }
     if (!Number.isFinite(targetYaw)) targetYaw = car.heading;
-    this.yaw = dampAngle(this.yaw, targetYaw, 4.6, Math.max(dt, 0.0001));
+    this.yaw = dampAngle(this.yaw, targetYaw, 4.3, Math.max(dt, 0.0001));
 
     const height = f.heightBase + f.heightSpeed * speedN;
     const back = f.backBase + f.backSpeed * speedN;
@@ -78,14 +80,14 @@ export class ChaseCamera {
     this.menuTime += dt;
     const aspect = cam.aspect || 1.7;
     const narrow = aspect < 1.05;
-    // Frame the west hairpin and lighthouse to the right of the menu card.
-    const tx = narrow ? -86 : -40;
-    const tz = narrow ? -48 : -34;
-    // Pull back on narrow screens so the diorama still reads.
+    // Frame the clifftop lighthouse and the final corner on the west end of the circuit
+    // to the right of the menu card.
+    const tx = narrow ? -104 : -86;
+    const tz = narrow ? 44 : 42;
     const pull = clamp(1.45 / aspect, 1, 1.9);
-    const a = this.menuAngle + Math.sin(this.menuTime * 0.05) * 0.22 + this.menuTime * 0.012;
-    const radius = 122 * pull;
-    const height = 86 * pull;
+    const a = this.menuAngle + Math.sin(this.menuTime * 0.05) * 0.2 + this.menuTime * 0.012;
+    const radius = 182 * pull;
+    const height = 130 * pull;
     cam.up.set(0, 1, 0);
     cam.position.set(tx + Math.sin(a) * radius, height, tz + Math.cos(a) * radius);
     cam.lookAt(tx, 0, tz);

@@ -41,10 +41,10 @@ beforeEach(() => {
 
 test('empty storage yields an empty save and corrupt data is ignored', () => {
   assert.deepEqual(loadSave(), emptySave());
-  globalThis.localStorage.setItem('coastal-hotlap-v1', '{not valid json');
+  globalThis.localStorage.setItem('coastal-hotlap-v2', '{not valid json');
   assert.deepEqual(loadSave(), emptySave());
   globalThis.localStorage.setItem(
-    'coastal-hotlap-v1',
+    'coastal-hotlap-v2',
     JSON.stringify({ best: { time: 30, samples: [[0, 0, 0, 0]] }, history: [{ time: 'fast' }, { time: 31.5, date: 'x' }] }),
   );
   const save = loadSave();

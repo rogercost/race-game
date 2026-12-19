@@ -458,7 +458,7 @@ export class AudioEngine {
     let windTarget = 0;
 
     if (car) {
-      const speedN = clamp(car.speed / 31, 0, 1);
+      const speedN = clamp(car.speed / 38, 0, 1);
       const throttle = car.throttle || 0;
       engFreq = 54 + speedN * 148 + throttle * 9;
       engFilterFreq = 330 + speedN * 1500 + throttle * 170;

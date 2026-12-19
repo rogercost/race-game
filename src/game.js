@@ -1,17 +1,11 @@
 import { clamp } from './track.js';
-import {
-  createCarState,
-  startCar,
-  resetCarToTrack,
-  stepCar,
-  holdCar,
-} from './physics.js';
+import { CarPhysics, TIMESTEP, CAR } from './physics.js';
 import { ROAD_Y } from './trackMesh.js';
 import { ChaseCamera } from './camera.js';
 import { loadSave, commitRun, LapRecorder, GhostPlayer } from './ghost.js';
 import { formatTime, formatDeltaShort } from './hud.js';
 
-const FIXED_DT = 1 / 120;
+const FIXED_DT = TIMESTEP;
 const MAX_STEPS = 16;
 const COUNTDOWN_2 = 0.85;
 const COUNTDOWN_1 = 1.7;
@@ -44,9 +38,10 @@ export class Game {
     this.runTopSpeed = 0;
     this.results = null;
     this.save = loadSave();
-    this.car = createCarState();
-    startCar(this.car, this.track);
-    this.vis = { roll: 0, pitch: 0, prevVLong: 0, spin: 0 };
+    // Rapier ray-cast vehicle: rigid chassis, suspension wheels and physical barriers.
+    this.physics = new CarPhysics(this.track);
+    this.car = this.physics.car;
+    this.physics.resetToStart();
     this.camera = new ChaseCamera(this.camera, this.track);
     this._sunWide = null;
 
@@ -69,7 +64,7 @@ export class Game {
     this._applyTouchUi();
     this._applyMuteUi();
     this._refreshMenu();
-    this.syncCarVisual(0.016, ZERO_INPUT);
+    this.syncCarVisual(0.016);
     this.ghostRoadster.root.visible = false;
     this.hud.hide();
     this.hud.showCountdown(null);
@@ -279,8 +274,7 @@ export class Game {
     this.ghostPlayer = null;
     const best = this.save.best;
     this.prevBestTime = best ? best.time : null;
-    startCar(this.car, this.track);
-    this.vis.prevVLong = 0;
+    this.physics.resetToStart();
     this.ghostRoadster.root.visible = false;
     this.effects.reset();
     this.camera.snap(this.car);
@@ -309,7 +303,7 @@ export class Game {
     this.audio.uiClick();
     this.state = 'countdown';
     this.world.update(0, this.worldTime);
-    this.syncCarVisual(0.016, ZERO_INPUT);
+    this.syncCarVisual(0.016);
     this._updateSun(this.car.x, this.car.z, false);
   }
 
@@ -359,12 +353,9 @@ export class Game {
     this.ghostPlayer = null;
     this.save = loadSave();
     this._refreshMenu();
-    startCar(this.car, this.track);
-    this.vis.prevVLong = 0;
-    this.vis.roll = 0;
-    this.vis.pitch = 0;
+    this.physics.resetToStart();
     this.effects.reset();
-    this.syncCarVisual(0.016, ZERO_INPUT);
+    this.syncCarVisual(0.016);
     this.camera.updateMenu(0);
     this.showScreen('menu');
     this.audio.uiClick();
@@ -372,12 +363,10 @@ export class Game {
 
   resetToTrack() {
     if (this.state !== 'racing') return;
-    resetCarToTrack(this.car, this.track);
+    this.physics.resetToTrack();
     this.physAcc = 0;
-    this.vis.prevVLong = 0;
-    this.vis.roll = 0;
-    this.vis.pitch = 0;
     this.effects.reset();
+    this.syncCarVisual(0.016);
     this.camera.snap(this.car);
     this.audio.uiClick();
   }
@@ -455,8 +444,7 @@ export class Game {
       this._go();
     }
 
-    holdCar(this.car);
-    this.syncCarVisual(dt, ZERO_INPUT);
+    this.syncCarVisual(dt);
     this.camera.updateFollow(dt, this.car);
     this.effects.update(dt, null);
     if (this.ghostPlayer) {
@@ -481,12 +469,13 @@ export class Game {
     let maxHit = 0;
     let steps = 0;
     while (this.physAcc >= FIXED_DT && steps < MAX_STEPS) {
-      const hit = stepCar(this.car, ctrl, this.track, FIXED_DT);
+      const hit = this.physics.step(FIXED_DT, ctrl);
       if (hit > maxHit) maxHit = hit;
       this.physAcc -= FIXED_DT;
       steps++;
     }
     if (steps === MAX_STEPS) this.physAcc = 0;
+    this.car.wallHit = maxHit;
     this.wallCooldown = Math.max(0, this.wallCooldown - dt);
     if (maxHit > 0.8 && this.wallCooldown <= 0) {
       this.wallCooldown = 0.2;
@@ -495,7 +484,7 @@ export class Game {
     }
 
     this.runTopSpeed = Math.max(this.runTopSpeed, this.car.speed);
-    this.syncCarVisual(dt, ctrl);
+    this.syncCarVisual(dt);
     this.camera.updateFollow(dt, this.car);
     this.effects.update(dt, this.car);
 
@@ -543,12 +532,12 @@ export class Game {
     this.physAcc += dt;
     let steps = 0;
     while (this.physAcc >= FIXED_DT && steps < MAX_STEPS) {
-      stepCar(this.car, ZERO_INPUT, this.track, FIXED_DT);
+      this.physics.step(FIXED_DT, ZERO_INPUT);
       this.physAcc -= FIXED_DT;
       steps++;
     }
     if (steps === MAX_STEPS) this.physAcc = 0;
-    this.syncCarVisual(dt, ZERO_INPUT);
+    this.syncCarVisual(dt);
     this.camera.updateFollow(dt, this.car);
     this.effects.update(dt, this.car);
     this._updateSun(this.car.x, this.car.z, false);
@@ -558,29 +547,19 @@ export class Game {
   // Visual sync
   // -------------------------------------------------------------------------
 
-  syncCarVisual(dt, _ctrl) {
+  syncCarVisual(_dt) {
     const car = this.car;
     const root = this.roadster.root;
-    root.position.set(car.x, ROAD_Y, car.z);
-    root.rotation.y = car.heading;
-
-    const v = this.vis;
-    // Body roll: lean outward through corners + a touch of lateral slip.
-    const rollTarget = clamp(car.yawRate * Math.abs(car.vLong) * 0.0052 + car.vLat * 0.0042, -0.1, 0.1);
-    const accel = dt > 0.0005 ? (car.vLong - v.prevVLong) / dt : 0;
-    v.prevVLong = car.vLong;
-    // Dive under braking, squat under acceleration.
-    const pitchTarget = clamp(-accel * 0.0026, -0.046, 0.058);
-    const k = 1 - Math.exp(-9 * Math.max(dt, 0.0001));
-    v.roll += (rollTarget - v.roll) * k;
-    v.pitch += (pitchTarget - v.pitch) * k;
-    this.roadster.chassis.rotation.z = v.roll;
-    this.roadster.chassis.rotation.x = v.pitch;
-
-    for (const pivot of this.roadster.steeringWheels) pivot.rotation.y = car.steerVisual;
-    v.spin += (car.vLong / 0.37) * dt;
-    for (const w of this.roadster.wheels) {
-      w.wheel.rotation.x = v.spin;
+    // Rapier supplies the full chassis pose (including suspension roll/pitch/dive)
+    // and per-wheel suspension travel, steering angle and spin.
+    const vr = this.physics.getVisualRoot();
+    root.position.set(vr.x, vr.y + ROAD_Y, vr.z);
+    root.quaternion.set(car.qx, car.qy, car.qz, car.qw);
+    for (let i = 0; i < this.roadster.wheels.length; i++) {
+      const w = this.roadster.wheels[i];
+      w.pivot.position.y = car.avgSusp + CAR.wheelRadius - car.susp[i];
+      w.pivot.rotation.y = w.steer ? car.wheelSteer[i] : 0;
+      w.wheel.rotation.x = car.wheelSpin[i];
     }
   }
 
@@ -600,7 +579,7 @@ export class Game {
     sun.target.updateMatrixWorld();
     if (this._sunWide !== wide) {
       this._sunWide = wide;
-      const r = wide ? 150 : 46;
+      const r = wide ? 215 : 46;
       const cam = sun.shadow.camera;
       cam.left = -r;
       cam.right = r;

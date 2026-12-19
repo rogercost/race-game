@@ -230,7 +230,7 @@ function buildIsland(track, extraCapePts) {
 // ---------------------------------------------------------------------------
 
 function buildOcean() {
-  const geo = new THREE.PlaneGeometry(900, 900, 44, 44);
+  const geo = new THREE.PlaneGeometry(1050, 1050, 52, 52);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const base = Float32Array.from(pos.array);
@@ -666,16 +666,23 @@ function createGull() {
 export function createWorld(track) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#a9dcf1');
-  scene.fog = new THREE.Fog('#b7e4f2', 190, 430);
+  scene.fog = new THREE.Fog('#b9e5f3', 270, 760);
 
   const rand = mulberry32(20261215);
   const group = new THREE.Group();
   group.name = 'world';
   scene.add(group);
 
-  // --- Lighthouse site: outside the west hairpin apex ---------------------
+  // --- Lighthouse site: on the clifftop just outside the final west corner --
   let apex = track.samples[0];
-  for (const s of track.samples) if (s.x < apex.x) apex = s;
+  let westX = Infinity;
+  for (const s of track.samples) if (s.x < westX) westX = s.x;
+  let bestScore = Infinity;
+  for (const s of track.samples) {
+    if (s.x > westX + 6) continue;
+    const score = Math.abs(s.z - 66); // westernmost corner before the main straight
+    if (score < bestScore) { bestScore = score; apex = s; }
+  }
   const cX = track.bounds.centerX, cZ = track.bounds.centerZ;
   const wdx = apex.x - cX, wdz = apex.z - cZ;
   const wl = Math.hypot(wdx, wdz) || 1;
@@ -748,7 +755,7 @@ export function createWorld(track) {
     const pos = [];
     const col = [];
     const tones = ['#7ac050', '#8ad35f', '#73b84c', '#93d767'];
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 62; i++) {
       const p = placePoint(minFromTrack + 1.6, 2.2, 1.4, 1.5);
       if (!p) continue;
       const r = 1.3 + rand() * 2.4;
@@ -775,7 +782,7 @@ export function createWorld(track) {
       [cottagePos.x - 5.2, cottagePos.z - 2.2, 6.4],
       [cottagePos.x + 3.6, cottagePos.z + 5.6, 5.6],
     ];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 30; i++) {
       const p = placePoint(minFromTrack + 3.6, 4.2, 4.4, 2.6, 300);
       if (!p) continue;
       palmSpots.push([p.x, p.z, 5.2 + rand() * 2.4]);
@@ -798,7 +805,7 @@ export function createWorld(track) {
   {
     const rockTones = ['#b7ad9f', '#a89c8c', '#c6b7a1', '#9f968a'];
     let count = 0;
-    for (let i = 0; i < 60 && count < 30; i++) {
+    for (let i = 0; i < 120 && count < 52; i++) {
       const nearCoast = rand() < 0.55;
       const p = placePoint(minFromTrack + 1.8, nearCoast ? 0.9 : 3.5, 1.8, 1.2, 120);
       if (!p) continue;
@@ -809,7 +816,7 @@ export function createWorld(track) {
       count++;
     }
     // Sea stacks offshore
-    const stackAngles = [0.55, 1.5, 2.55, 3.6, 4.7, 5.6];
+    const stackAngles = [0.3, 1.05, 1.75, 2.5, 3.25, 3.95, 4.75, 5.55];
     for (let k = 0; k < stackAngles.length; k++) {
       // Find a point on the coast farthest in this direction, then step out to sea.
       const ang = stackAngles[k];
@@ -842,8 +849,8 @@ export function createWorld(track) {
     const bushMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
     const bushTones = ['#5aa848', '#68b750', '#4d9a43', '#78c65a', '#5fae4f'];
     const bushSpots = [];
-    for (let i = 0; i < 80; i++) {
-      const p = placePoint(minFromTrack + 1.6, 2.4, 1.5, 1.0, 120);
+    for (let i = 0; i < 135; i++) {
+      const p = placePoint(minFromTrack + 1.6, 2.4, 1.5, 1.0, 160);
       if (p) bushSpots.push(p);
     }
     const bushes = new THREE.InstancedMesh(bushGeo, bushMat, bushSpots.length);
@@ -870,8 +877,8 @@ export function createWorld(track) {
     const flowerMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
     const flowerTones = ['#ff7a67', '#ffd25a', '#fff5e3', '#ff9dc2', '#b8a1ff', '#ff8f4d'];
     const flowerXf = [];
-    for (let c = 0; c < 34; c++) {
-      const p = placePoint(minFromTrack + 1.8, 2.5, 2.2, 1.0, 80);
+    for (let c = 0; c < 54; c++) {
+      const p = placePoint(minFromTrack + 1.8, 2.5, 2.2, 1.0, 110);
       if (!p) continue;
       const tone = flowerTones[c % flowerTones.length];
       const n = 3 + Math.floor(rand() * 4);
@@ -900,8 +907,9 @@ export function createWorld(track) {
       ['#e8654f', '#f9f0dd', '#2f8ea3', 1.25, 14],
       ['#2f8ea3', '#fcf6e8', '#e8654f', 2.35, 18],
       ['#f0bf4e', '#fbf4e4', '#e8654f', 3.55, 15],
-      ['#f4efe4', '#f1a37f', '#2f8ea3', 4.55, 20],
-      ['#3d7f9c', '#fbf4e4', '#e8654f', 5.65, 17],
+      ['#f4efe4', '#f1a37f', '#2f8ea3', 4.35, 20],
+      ['#3d7f9c', '#fbf4e4', '#e8654f', 5.15, 17],
+      ['#e8654f', '#fbf4e4', '#2f8ea3', 5.85, 22],
     ];
     for (const [hull, sail, stripe, ang, extra] of boatDefs) {
       const dir = { x: Math.sin(ang), z: Math.cos(ang) };
@@ -924,7 +932,7 @@ export function createWorld(track) {
 
   // --- Seagulls circling the lighthouse -----------------------------------
   const gulls = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     const gull = createGull();
     group.add(gull);
     gulls.push({

@@ -213,7 +213,7 @@ export class Hud {
     this._setText('time', this.elTime, formatTime(elapsed));
     const kmh = Math.round(car.speed * 3.6);
     this._setText('speed', this.elSpeed, String(kmh));
-    const pct = clamp(kmh / 120, 0, 1) * 100;
+    const pct = clamp(kmh / 140, 0, 1) * 100;
     this.elGauge.style.strokeDashoffset = String(100 - pct);
     const gaugeOpacity = kmh > 0 ? '1' : '0';
     if (this._last.gaugeOpacity !== gaugeOpacity) {

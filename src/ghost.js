@@ -1,6 +1,7 @@
 import { wrapAngle } from './track.js';
 
-const STORAGE_KEY = 'coastal-hotlap-v1';
+// v2: the circuit and physics changed, so older best laps / ghost traces are not comparable.
+const STORAGE_KEY = 'coastal-hotlap-v2';
 const RECORD_HZ = 20;
 const MAX_HISTORY = 6;
 

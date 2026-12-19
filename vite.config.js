@@ -4,7 +4,8 @@ export default defineConfig({
   // Relative asset paths so the built game can be hosted from any folder/subpath.
   base: './',
   build: {
-    // Three.js is bundled into the main chunk; this is expected for a small game.
-    chunkSizeWarningLimit: 900,
+    // Three.js plus the inlined Rapier WASM physics engine (~5 MB raw / ~1.8 MB gzip)
+    // live in the main chunk; that is expected for a self-contained game bundle.
+    chunkSizeWarningLimit: 5200,
   },
 });

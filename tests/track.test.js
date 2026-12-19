@@ -6,10 +6,10 @@ import { analyzeTrack } from '../tools/eval-track.mjs';
 
 test('circuit geometry: length, corner radius and clearance are driveable', () => {
   const a = analyzeTrack();
-  assert.ok(a.length > 670 && a.length < 710, `lap length ${a.length.toFixed(1)}m should be near 690m`);
-  assert.ok(a.minR > 14.5, `min corner radius ${a.minR.toFixed(1)}m must exceed barrier offset ${WALL_OFFSET}`);
+  assert.ok(a.length > 1040 && a.length < 1075, `lap length ${a.length.toFixed(1)}m should be near 1057m`);
+  assert.ok(a.minR > 15.5, `min corner radius ${a.minR.toFixed(1)}m must exceed barrier offset ${WALL_OFFSET}`);
   const laneWidth = 2 * WALL_OFFSET + 2 * WALL_THICKNESS;
-  assert.ok(a.minClear > laneWidth + 1, `self-clearance ${a.minClear.toFixed(1)}m must exceed track corridor ${laneWidth.toFixed(1)}m`);
+  assert.ok(a.minClear > laneWidth + 3, `self-clearance ${a.minClear.toFixed(1)}m must exceed track corridor ${laneWidth.toFixed(1)}m`);
   assert.ok(ROAD_HALF_WIDTH < WALL_OFFSET && MAX_LATERAL < WALL_OFFSET);
 });
 
