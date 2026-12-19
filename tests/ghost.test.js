@@ -151,6 +151,23 @@ test('ghost handles shortest-path heading interpolation across ±PI', () => {
   assert.ok(Math.abs(Math.abs(half.heading) - Math.abs(expected)) < 0.02, `heading ${half.heading}`);
 });
 
+test('per-track saves stay separate and legacy saves migrate to the original track', () => {
+  const a = fakeLapSamples(10);
+  const b = fakeLapSamples(11);
+  const desert = commitRun(loadSave('desert'), { time: 41.5, samples: a.samples }, 'desert');
+  const city = commitRun(loadSave('city'), { time: 55.25, samples: b.samples }, 'city');
+  assert.equal(desert.save.best.time, 41.5);
+  assert.equal(city.save.best.time, 55.25);
+  assert.equal(loadSave('desert').best.time, 41.5);
+  assert.equal(loadSave('city').best.time, 55.25);
+  assert.equal(loadSave('safari').best, null);
+
+  // A legacy single-track save is still visible for the original track.
+  globalThis.localStorage.setItem('coastal-hotlap-v2', JSON.stringify({ best: { time: 33.3, samples: a.samples }, history: [] }));
+  assert.equal(loadSave('original').best.time, 33.3);
+  assert.equal(loadSave('desert').best.time, 41.5, 'legacy save does not leak to other tracks');
+});
+
 test('recorder samples at ~20 Hz and ends with the exact finish time', () => {
   const { samples } = fakeLapSamples(2.0);
   // 20 Hz over 2s: initial sample + 40 interval samples (last one duplicated by finish at t=2.0)

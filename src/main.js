@@ -1,14 +1,10 @@
 import * as THREE from 'three';
 import './style.css';
 import { initPhysics } from './physics.js';
-import { Track } from './track.js';
-import { createWorld } from './world.js';
-import { buildTrackMeshes } from './trackMesh.js';
 import { createRoadster } from './carModel.js';
 import { Effects } from './effects.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
-import { Hud } from './hud.js';
 import { Game } from './game.js';
 
 async function boot() {
@@ -34,13 +30,10 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
 
-  const track = new Track();
-  const world = createWorld(track);
-  const scene = world.scene;
+  // Shared scene: the selected track's world + track meshes are swapped inside Game.
+  const scene = new THREE.Scene();
 
-  scene.add(buildTrackMeshes(track));
-
-  // --- Lighting ---------------------------------------------------------------
+  // --- Lighting (colors/intensities are themed per track by Game) ---------------
   const hemi = new THREE.HemisphereLight('#dff1ff', '#93a076', 1.35);
   scene.add(hemi);
 
@@ -54,7 +47,7 @@ async function boot() {
   scene.add(sun);
   scene.add(sun.target);
 
-  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 950);
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 1200);
 
   // --- Actors & systems --------------------------------------------------------
   const roadster = createRoadster();
@@ -66,21 +59,18 @@ async function boot() {
   const effects = new Effects(scene);
   const input = new Input();
   const audio = new AudioEngine();
-  const hud = new Hud(track, world.coast);
 
   const game = new Game({
     renderer,
     scene,
     camera,
-    track,
-    world,
+    hemi,
+    sun,
     roadster,
     ghostRoadster,
     effects,
     input,
     audio,
-    hud,
-    sun,
   });
   window.__game = game;
 

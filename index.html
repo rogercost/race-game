@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#8fd3ec" />
-    <meta name="description" content="Coastal Hot-Lap — a sunny, low-poly top-down time trial. One roadster, one cliffside circuit, one perfect lap." />
+    <meta name="description" content="Coastal Hot-Lap — a sunny, low-poly top-down time trial. One roadster, eight themed circuits, per-track ghosts and leaderboards." />
     <title>Coastal Hot-Lap</title>
     <link
       rel="icon"
@@ -23,6 +23,8 @@
         <div class="hud-left">
           <div class="pill lap-badge">
             <span class="flag-mark" aria-hidden="true"></span>
+            <span id="hud-track-name" class="hud-track-name">Lighthouse Loop</span>
+            <span class="pill-sep">·</span>
             <span>LAP 1/1</span>
             <span class="pill-sep">·</span>
             <span id="lap-progress">0%</span>
@@ -114,11 +116,52 @@
         <section id="screen-menu" class="screen" aria-label="Start screen">
           <div class="menu-layout">
             <div class="card menu-card">
-              <div class="eyebrow"><span class="eyebrow-sun" aria-hidden="true"></span> SUNNY COAST TIME TRIAL</div>
+              <div class="eyebrow"><span class="eyebrow-sun" aria-hidden="true"></span> SUNNY COAST TIME TRIAL · 8 CIRCUITS</div>
               <h1 class="title">Coastal<br /><span class="title-accent">Hot-Lap</span></h1>
-              <p class="tagline">One roadster. One cliffside circuit. One perfect lap.</p>
+              <p class="tagline">One roadster. Eight themed circuits. Pick a track, set a time, top the leaderboard.</p>
+
+              <div class="track-section">
+                <div class="section-head">
+                  <span class="section-label">CHOOSE YOUR CIRCUIT</span>
+                  <span id="track-count" class="section-note">8 tracks</span>
+                </div>
+                <div id="track-grid" class="track-grid" role="group" aria-label="Choose a track"></div>
+                <div class="track-info">
+                  <div class="track-info-main">
+                    <div id="track-theme-label" class="track-theme-label">Original · Coastal</div>
+                    <div id="track-name" class="track-name">Lighthouse Loop</div>
+                    <div id="track-blurb" class="track-blurb"></div>
+                  </div>
+                  <div id="track-stats" class="track-stats"></div>
+                </div>
+              </div>
 
               <div id="menu-best" class="best-strip is-empty"></div>
+
+              <div class="menu-social">
+                <div class="name-panel">
+                  <label class="field-label" for="player-name">DRIVER NAME</label>
+                  <input
+                    id="player-name"
+                    class="name-input"
+                    type="text"
+                    maxlength="16"
+                    autocomplete="off"
+                    autocapitalize="words"
+                    spellcheck="false"
+                    placeholder="Enter your name"
+                    aria-label="Driver name for the leaderboard"
+                  />
+                  <div class="field-note">Your times are saved to each track's leaderboard under this name.</div>
+                </div>
+                <div class="leaderboard-panel">
+                  <div class="leaderboard-head">
+                    <span>LEADERBOARD</span>
+                    <span id="leaderboard-track-name" class="leaderboard-track">Lighthouse Loop</span>
+                  </div>
+                  <ol id="menu-leaderboard" class="leaderboard-list"></ol>
+                </div>
+              </div>
 
               <div class="controls-grid" aria-label="Controls">
                 <div class="control-row">
@@ -156,7 +199,7 @@
                   Start Race <span class="btn-arrow" aria-hidden="true">→</span>
                 </button>
               </div>
-              <div class="menu-foot">3 · 2 · 1 · GO &nbsp;—&nbsp; 1 timed lap &nbsp;—&nbsp; race your ghost</div>
+              <div class="menu-foot">3 · 2 · 1 · GO &nbsp;—&nbsp; 1 timed lap &nbsp;—&nbsp; race your ghost &amp; climb the board</div>
             </div>
           </div>
         </section>
@@ -195,6 +238,14 @@
                 <span>TOP SPEED</span>
                 <b id="results-top">0 km/h</b>
               </div>
+            </div>
+            <div id="results-rank-note" class="results-rank-note"></div>
+            <div class="leaderboard-panel results-leaderboard">
+              <div class="leaderboard-head">
+                <span>TRACK LEADERBOARD</span>
+                <span id="results-track-name" class="leaderboard-track">Lighthouse Loop</span>
+              </div>
+              <ol id="results-leaderboard" class="leaderboard-list"></ol>
             </div>
             <div class="attempts">
               <div class="attempts-head"><span>RECENT ATTEMPTS</span><span>BEST</span></div>

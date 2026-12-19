@@ -8,9 +8,8 @@ import { CAR } from './physics.js';
  * as the car rotating in frame.
  */
 export class ChaseCamera {
-  constructor(camera, track) {
+  constructor(camera, track, def = null) {
     this.camera = camera;
-    this.track = track;
     this.yaw = 0;
     this.trauma = 0;
     this.menuTime = 0;
@@ -27,6 +26,20 @@ export class ChaseCamera {
       fovBase: 40,
       fovSpeed: 5.0,
     };
+    this.setTrack(track, def);
+  }
+
+  setTrack(track, def = null) {
+    this.track = track;
+    this.def = def;
+    const b = track.bounds;
+    const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+    const cfg = def?.camera || {};
+    this.menuFocus = cfg.menuFocus || { x: b.centerX, z: b.centerZ };
+    this.menuFocusNarrow = cfg.menuFocusNarrow || this.menuFocus;
+    this.menuRadius = cfg.menuRadius ?? clamp(span * 0.95, 120, 270);
+    this.menuHeight = cfg.menuHeight ?? this.menuRadius * 0.72;
+    this.menuTime = 0;
   }
 
   snap(car) {
@@ -80,14 +93,13 @@ export class ChaseCamera {
     this.menuTime += dt;
     const aspect = cam.aspect || 1.7;
     const narrow = aspect < 1.05;
-    // Frame the clifftop lighthouse and the final corner on the west end of the circuit
-    // to the right of the menu card.
-    const tx = narrow ? -104 : -86;
-    const tz = narrow ? 44 : 42;
+    const focus = narrow ? this.menuFocusNarrow : this.menuFocus;
+    const tx = focus.x;
+    const tz = focus.z;
     const pull = clamp(1.45 / aspect, 1, 1.9);
     const a = this.menuAngle + Math.sin(this.menuTime * 0.05) * 0.2 + this.menuTime * 0.012;
-    const radius = 182 * pull;
-    const height = 130 * pull;
+    const radius = this.menuRadius * pull;
+    const height = this.menuHeight * pull;
     cam.up.set(0, 1, 0);
     cam.position.set(tx + Math.sin(a) * radius, height, tz + Math.cos(a) * radius);
     cam.lookAt(tx, 0, tz);

@@ -29,12 +29,21 @@ export function formatDeltaShort(d) {
   return `${d < 0 ? MINUS : '+'}${body}`;
 }
 
+const DEFAULT_MINIMAP = {
+  bg: 'rgba(214, 238, 232, 0.85)',
+  land: '#a9d68a',
+  shoulder: '#edd8a9',
+  road: '#515a6b',
+  start: '#fff7e6',
+};
+
 /** Rotating minimap: whole circuit stays in view, the map turns so the camera's forward is up. */
 class Minimap {
-  constructor(canvas, track, coast) {
+  constructor(canvas, track, coast, palette = null) {
     this.canvas = canvas;
     this.track = track;
     this.coast = coast || null;
+    this.colors = { ...DEFAULT_MINIMAP, ...(palette?.minimap || {}) };
     this.size = 132;
     this.cx = track.bounds.centerX;
     this.cz = track.bounds.centerZ;
@@ -67,7 +76,7 @@ class Minimap {
     ctx.clip();
 
     // Soft map background
-    ctx.fillStyle = 'rgba(214, 238, 232, 0.85)';
+    ctx.fillStyle = this.colors.bg;
     ctx.fillRect(0, 0, S, S);
 
     const cosY = Math.cos(camYaw);
@@ -82,7 +91,7 @@ class Minimap {
         else ctx.lineTo(x, y);
       });
       ctx.closePath();
-      ctx.fillStyle = '#a9d68a';
+      ctx.fillStyle = this.colors.land;
       ctx.fill();
     }
 
@@ -96,10 +105,10 @@ class Minimap {
     ctx.closePath();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#edd8a9';
+    ctx.strokeStyle = this.colors.shoulder;
     ctx.lineWidth = ROAD_HALF_WIDTH * 2 * this.scale + 2.6;
     ctx.stroke();
-    ctx.strokeStyle = '#515a6b';
+    ctx.strokeStyle = this.colors.road;
     ctx.lineWidth = ROAD_HALF_WIDTH * 2 * this.scale;
     ctx.stroke();
 
@@ -113,7 +122,7 @@ class Minimap {
       if (lat < 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = '#fff7e6';
+    ctx.strokeStyle = this.colors.start;
     ctx.lineWidth = 2.4;
     ctx.stroke();
 
@@ -161,7 +170,7 @@ class Minimap {
 }
 
 export class Hud {
-  constructor(track, coast) {
+  constructor(track, coast, def = null) {
     this.root = document.getElementById('hud');
     this.elTime = document.getElementById('time-current');
     this.elBest = document.getElementById('time-best');
@@ -172,7 +181,22 @@ export class Hud {
     this.elCountdownText = document.getElementById('countdown-text');
     this.elLap = document.getElementById('lap-progress');
     this.elOffroad = document.getElementById('offroad-pill');
-    this.minimap = new Minimap(document.getElementById('minimap'), track, coast);
+    this.elTrackName = document.getElementById('hud-track-name');
+    this._canvas = document.getElementById('minimap');
+    this.minimap = null;
+    this.track = null;
+    this._last = {};
+    this.setTrack(track, coast, def);
+  }
+
+  /** Rebuild the minimap and theme labels when the player picks another circuit. */
+  setTrack(track, coast, def = null) {
+    this.track = track;
+    this.trackDef = def;
+    this.minimap = new Minimap(this._canvas, track, coast, def?.palette || null);
+    const label = def?.palette?.offroadLabel || 'SAND';
+    this.elOffroad.textContent = `OFF TRACK — ${String(label).toUpperCase()}`;
+    if (this.elTrackName) this.elTrackName.textContent = def?.name || track.name;
     this._last = {};
   }
 

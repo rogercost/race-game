@@ -1,9 +1,15 @@
 import { wrapAngle } from './track.js';
 
 // v2: the circuit and physics changed, so older best laps / ghost traces are not comparable.
+// Each track stores its own best lap, ghost trace and attempt history under `${STORAGE_KEY}:${trackId}`.
+// Calling without a trackId keeps the original single-track key (and reads legacy saves for the original track).
 const STORAGE_KEY = 'coastal-hotlap-v2';
 const RECORD_HZ = 20;
 const MAX_HISTORY = 6;
+
+export function saveKey(trackId) {
+  return trackId ? `${STORAGE_KEY}:${trackId}` : STORAGE_KEY;
+}
 
 function round(v, digits = 3) {
   const m = 10 ** digits;
@@ -45,11 +51,9 @@ export function emptySave() {
   return { best: null, history: [] };
 }
 
-/** Load the saved best lap (with ghost) and attempt history. */
-export function loadSave() {
-  const storage = getStorage();
+function readSave(storage, key) {
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return emptySave();
     const data = JSON.parse(raw);
     const save = emptySave();
@@ -68,9 +72,20 @@ export function loadSave() {
   }
 }
 
-function persist(save) {
+/** Load the saved best lap (with ghost) and attempt history for a track (or the legacy key if omitted). */
+export function loadSave(trackId = null) {
+  const storage = getStorage();
+  const save = readSave(storage, saveKey(trackId));
+  if (trackId === 'original' && !save.best && save.history.length === 0) {
+    // One-time continuity: old single-track saves become the original track's save.
+    return readSave(storage, STORAGE_KEY);
+  }
+  return save;
+}
+
+function persist(save, trackId = null) {
   try {
-    getStorage().setItem(STORAGE_KEY, JSON.stringify(save));
+    getStorage().setItem(saveKey(trackId), JSON.stringify(save));
   } catch {
     // Ignore quota / privacy errors.
   }
@@ -80,7 +95,7 @@ function persist(save) {
  * Commit a finished lap: update history, and replace the best (and ghost) if
  * this run is faster. Returns the new save plus comparison info.
  */
-export function commitRun(previousSave, { time, samples }) {
+export function commitRun(previousSave, { time, samples }, trackId = null) {
   const save = {
     best: previousSave.best ? { ...previousSave.best } : null,
     history: previousSave.history ? previousSave.history.map((h) => ({ ...h })) : [],
@@ -93,7 +108,7 @@ export function commitRun(previousSave, { time, samples }) {
     save.best = { time: roundedTime, samples, date };
   }
   save.history = [{ time: roundedTime, date }, ...save.history].slice(0, MAX_HISTORY);
-  persist(save);
+  persist(save, trackId);
   return {
     save,
     isNewBest,

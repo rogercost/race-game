@@ -1,8 +1,20 @@
-import { clamp } from './track.js';
+import { clamp, wrapAngle, Track } from './track.js';
 import { CarPhysics, TIMESTEP, CAR } from './physics.js';
-import { ROAD_Y } from './trackMesh.js';
+import { ROAD_Y, buildTrackMeshes } from './trackMesh.js';
+import { createWorld, disposeObject } from './world.js';
+import { TRACKS, TRACK_BY_ID, DEFAULT_TRACK_ID, getTrackDef } from './tracks/index.js';
 import { ChaseCamera } from './camera.js';
+import { Hud } from './hud.js';
 import { loadSave, commitRun, LapRecorder, GhostPlayer } from './ghost.js';
+import {
+  loadPlayerName,
+  savePlayerName,
+  loadLeaderboard,
+  addLeaderboardEntry,
+  sanitizeName,
+  MAX_NAME_LENGTH,
+  DEFAULT_NAME,
+} from './leaderboard.js';
 import { formatTime, formatDeltaShort } from './hud.js';
 
 const FIXED_DT = TIMESTEP;
@@ -12,6 +24,7 @@ const COUNTDOWN_1 = 1.7;
 const GO_TIME = 2.55;
 const GO_FLASH = 0.85;
 const TOUCH_KEY = 'coastal-hotlap-touch';
+const TRACK_KEY = 'coastal-hotlap-track';
 const ZERO_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0 });
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +35,10 @@ function focusMapFor(name) {
 
 export class Game {
   constructor(ctx) {
+    const rawCamera = ctx.camera;
     Object.assign(this, ctx);
+    this.threeCamera = rawCamera;
+    this.cameraCtrl = null;
     this.state = 'menu';
     this.worldTime = 0;
     this.elapsed = 0;
@@ -37,13 +53,19 @@ export class Game {
     this.prevBestTime = null;
     this.runTopSpeed = 0;
     this.results = null;
-    this.save = loadSave();
-    // Rapier ray-cast vehicle: rigid chassis, suspension wheels and physical barriers.
-    this.physics = new CarPhysics(this.track);
-    this.car = this.physics.car;
-    this.physics.resetToStart();
-    this.camera = new ChaseCamera(this.camera, this.track);
+    this.playerName = loadPlayerName();
     this._sunWide = null;
+    this.trackMesh = null;
+    this.world = null;
+    this.physics = null;
+    this.hud = null;
+    this.currentDef = null;
+
+    // Restore the last chosen circuit if it still exists.
+    let storedTrack = null;
+    try { storedTrack = localStorage.getItem(TRACK_KEY); } catch { /* ignore */ }
+    const initialTrack = storedTrack && TRACK_BY_ID[storedTrack] ? storedTrack : DEFAULT_TRACK_ID;
+    this._loadTrack(initialTrack);
 
     // Touch controls preference: ask at the start, defaulting to detected device.
     this.detectedTouch = (() => {
@@ -60,6 +82,7 @@ export class Game {
     try { storedTouch = localStorage.getItem(TOUCH_KEY); } catch { /* ignore */ }
     this.touchChoice = storedTouch === null ? this.detectedTouch : storedTouch === '1';
 
+    this._buildTrackPicker();
     this._bindUi();
     this._applyTouchUi();
     this._applyMuteUi();
@@ -75,8 +98,146 @@ export class Game {
   }
 
   // -------------------------------------------------------------------------
+  // Track loading
+  // -------------------------------------------------------------------------
+
+  _loadTrack(id) {
+    const def = getTrackDef(id);
+    if (this.trackMesh) {
+      disposeObject(this.trackMesh);
+      this.trackMesh = null;
+    }
+    if (this.world) {
+      disposeObject(this.world.group);
+      this.world = null;
+    }
+    const track = new Track(def);
+    const world = createWorld(track, def, this.scene);
+    const trackMesh = buildTrackMeshes(track, def.palette);
+    this.scene.add(trackMesh);
+    this.track = track;
+    this.world = world;
+    this.trackMesh = trackMesh;
+    this.currentDef = def;
+    this.trackId = def.id;
+    this.physics = new CarPhysics(track);
+    this.car = this.physics.car;
+    this.physics.resetToStart();
+    if (!this.cameraCtrl) {
+      this.cameraCtrl = new ChaseCamera(this.threeCamera, track, def);
+    } else {
+      this.cameraCtrl.setTrack(track, def);
+    }
+    this.camera = this.cameraCtrl;
+    if (!this.hud) {
+      this.hud = new Hud(track, world.coast, def);
+    } else {
+      this.hud.setTrack(track, world.coast, def);
+    }
+    this.save = loadSave(def.id);
+    this._applyTheme(def);
+  }
+
+  _applyTheme(def) {
+    const p = def.palette || {};
+    if (this.hemi && p.hemi) {
+      this.hemi.color.set(p.hemi.sky || '#dff1ff');
+      this.hemi.groundColor.set(p.hemi.ground || '#93a076');
+      if (Number.isFinite(p.hemi.intensity)) this.hemi.intensity = p.hemi.intensity;
+    }
+    if (this.sun && p.sun) {
+      this.sun.color.set(p.sun.color || '#fff2da');
+      if (Number.isFinite(p.sun.intensity)) this.sun.intensity = p.sun.intensity;
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && p.sky) meta.setAttribute('content', p.sky);
+  }
+
+  _cornerCount(track) {
+    // Approximate number of corners: sustained curvature lobes (radius < 55 m).
+    const n = track.count;
+    const s = track.samples;
+    let inCorner = false;
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      const a = s[(i - 3 + n) % n];
+      const b = s[(i + 3) % n];
+      const dHeading = Math.abs(wrapAngle(b.heading - a.heading));
+      const kappa = dHeading / (6 * track.ds);
+      const sharp = kappa > 1 / 55;
+      if (sharp && !inCorner) count++;
+      inCorner = sharp;
+    }
+    return Math.max(1, count);
+  }
+
+  selectTrack(id) {
+    if (this.state !== 'menu') return;
+    if (!TRACK_BY_ID[id] || id === this.trackId) return;
+    this._loadTrack(id);
+    try { localStorage.setItem(TRACK_KEY, id); } catch { /* ignore */ }
+    this.effects.reset();
+    this.ghostRoadster.root.visible = false;
+    this.ghostPos = null;
+    this.ghostPlayer = null;
+    this.syncCarVisual(0.016);
+    this.camera.updateMenu(0);
+    this.world.update(0, this.worldTime);
+    this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
+    this._refreshMenu();
+  }
+
+  // -------------------------------------------------------------------------
   // UI wiring
   // -------------------------------------------------------------------------
+
+  _buildTrackPicker() {
+    const grid = $('track-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    this._trackTiles = new Map();
+    for (const def of TRACKS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'track-tile';
+      btn.dataset.trackId = def.id;
+      btn.setAttribute('aria-pressed', 'false');
+
+      const swatch = document.createElement('span');
+      swatch.className = 'track-swatch';
+      swatch.setAttribute('aria-hidden', 'true');
+      const sky = def.palette?.sky || '#a9dcf1';
+      const road = def.palette?.track?.asphalt || '#596172';
+      const runoff = def.palette?.track?.runoffA || '#ecd6a2';
+      const accent = def.palette?.track?.postA || '#e9604c';
+      swatch.style.background = `linear-gradient(135deg, ${sky} 0 40%, ${runoff} 40% 58%, ${road} 58% 74%, ${accent} 74% 100%)`;
+
+      const labels = document.createElement('span');
+      labels.className = 'track-tile-labels';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'track-tile-name';
+      nameEl.textContent = def.shortLabel || def.name;
+      const subEl = document.createElement('span');
+      subEl.className = 'track-tile-sub';
+      subEl.textContent = def.themeLabel || '';
+      labels.append(nameEl, subEl);
+
+      const bestEl = document.createElement('span');
+      bestEl.className = 'track-tile-best';
+      bestEl.dataset.bestFor = def.id;
+
+      btn.append(swatch, labels, bestEl);
+      btn.addEventListener('click', () => {
+        this.audio.init();
+        this.audio.uiClick();
+        this.selectTrack(def.id);
+      });
+      grid.appendChild(btn);
+      this._trackTiles.set(def.id, { btn, best: bestEl });
+    }
+    const count = $('track-count');
+    if (count) count.textContent = `${TRACKS.length} tracks`;
+  }
 
   _bindUi() {
     // Initialise audio on the very first user gesture (browser autoplay rules).
@@ -86,6 +247,25 @@ export class Game {
       this.audio.init();
       this.startRun();
     });
+
+    // Driver name for the leaderboards.
+    const nameInput = $('player-name');
+    if (nameInput) {
+      nameInput.value = this.playerName || '';
+      nameInput.addEventListener('input', (e) => {
+        this.playerName = e.target.value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_NAME_LENGTH);
+        savePlayerName(this.playerName);
+      });
+      nameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.playerName = nameInput.value;
+          savePlayerName(this.playerName);
+          nameInput.blur();
+          if (this.state === 'menu') this.startRun();
+        }
+      });
+    }
 
     // Touch prompt on the start screen
     for (const [id, choice] of [['touch-yes', true], ['touch-no', false]]) {
@@ -114,6 +294,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (this.state === 'racing' || this.state === 'countdown') {
           e.preventDefault();
@@ -197,16 +378,98 @@ export class Game {
     if (!this.audio.muted) this.audio.uiClick();
   }
 
+  _renderLeaderboard(listEl, entries, { highlightId = null, emptyText = '' } = {}) {
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    if (!entries || entries.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'leaderboard-empty';
+      li.textContent = emptyText || 'No times yet.';
+      listEl.appendChild(li);
+      return;
+    }
+    entries.forEach((entry, i) => {
+      const li = document.createElement('li');
+      li.className = 'leaderboard-row';
+      if (highlightId && entry.id === highlightId) li.classList.add('is-you');
+      const rank = document.createElement('span');
+      rank.className = 'lb-rank';
+      rank.textContent = String(i + 1);
+      const name = document.createElement('span');
+      name.className = 'lb-name';
+      name.textContent = entry.name;
+      const time = document.createElement('span');
+      time.className = 'lb-time';
+      time.textContent = formatTime(entry.time);
+      li.append(rank, name, time);
+      listEl.appendChild(li);
+    });
+  }
+
   _refreshMenu() {
+    const def = this.currentDef;
+    if (!def) return;
+
+    // Track picker tiles: selection + per-track best.
+    if (this._trackTiles) {
+      for (const [id, tile] of this._trackTiles) {
+        const selected = id === this.trackId;
+        tile.btn.classList.toggle('is-selected', selected);
+        tile.btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        const tileSave = id === this.trackId ? this.save : loadSave(id);
+        tile.best.textContent = tileSave.best ? formatTime(tileSave.best.time) : '';
+        tile.best.classList.toggle('has-time', !!tileSave.best);
+      }
+    }
+
+    const themeLabel = $('track-theme-label');
+    if (themeLabel) themeLabel.textContent = def.themeLabel || '';
+    const nameEl = $('track-name');
+    if (nameEl) nameEl.textContent = def.name;
+    const blurbEl = $('track-blurb');
+    if (blurbEl) blurbEl.textContent = def.blurb || '';
+    const statsEl = $('track-stats');
+    if (statsEl) {
+      statsEl.innerHTML = '';
+      const lenItem = document.createElement('div');
+      lenItem.className = 'track-stat';
+      const lenVal = document.createElement('b');
+      lenVal.textContent = `${Math.round(this.track.length)} m`;
+      const lenLab = document.createElement('span');
+      lenLab.textContent = 'lap';
+      lenItem.append(lenVal, lenLab);
+      const cornerItem = document.createElement('div');
+      cornerItem.className = 'track-stat';
+      const cVal = document.createElement('b');
+      cVal.textContent = String(this._cornerCount(this.track));
+      const cLab = document.createElement('span');
+      cLab.textContent = 'corners';
+      cornerItem.append(cVal, cLab);
+      statsEl.append(lenItem, cornerItem);
+    }
+
     const best = this.save.best;
     const strip = $('menu-best');
     if (best) {
-      strip.innerHTML = `<span class="best-kicker">YOUR BEST LAP</span><strong>${formatTime(best.time)}</strong><span class="ghost-chip">GHOST READY</span>`;
+      strip.innerHTML = `<span class="best-kicker">YOUR BEST LAP · ${this._escapeHtml(def.name)}</span><strong>${formatTime(best.time)}</strong><span class="ghost-chip">GHOST READY</span>`;
       strip.classList.remove('is-empty');
     } else {
-      strip.innerHTML = `<span class="best-kicker">NO TIME SET YET</span><strong>Set the pace</strong>`;
+      strip.innerHTML = `<span class="best-kicker">NO TIME SET YET · ${this._escapeHtml(def.name)}</span><strong>Set the pace</strong>`;
       strip.classList.add('is-empty');
     }
+
+    const lbTitle = $('leaderboard-track-name');
+    if (lbTitle) lbTitle.textContent = def.name;
+    this._renderLeaderboard($('menu-leaderboard'), loadLeaderboard(def.id), {
+      emptyText: 'No times yet — be the first on the board!',
+    });
+
+    const input = $('player-name');
+    if (input && document.activeElement !== input) input.value = this.playerName || '';
+  }
+
+  _escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   _populateResults() {
@@ -224,6 +487,24 @@ export class Game {
     }
     const badge = $('results-badge');
     badge.classList.toggle('is-hidden', !r.isNewBest);
+
+    const rankNote = $('results-rank-note');
+    if (rankNote) {
+      if (r.rank) {
+        rankNote.textContent = `${r.playerName} — #${r.rank} on ${this.currentDef.name}!`;
+        rankNote.classList.add('is-ranked');
+      } else {
+        rankNote.textContent = `${r.playerName} — outside the top 10 this run`;
+        rankNote.classList.remove('is-ranked');
+      }
+    }
+    const resultsTrack = $('results-track-name');
+    if (resultsTrack) resultsTrack.textContent = this.currentDef.name;
+    this._renderLeaderboard($('results-leaderboard'), r.leaderboardEntries || [], {
+      highlightId: r.entryId,
+      emptyText: 'No leaderboard times yet.',
+    });
+
     const list = $('attempts-list');
     list.innerHTML = '';
     this.save.history.forEach((h, i) => {
@@ -351,12 +632,14 @@ export class Game {
     this.ghostRoadster.root.visible = false;
     this.ghostPos = null;
     this.ghostPlayer = null;
-    this.save = loadSave();
+    this.save = loadSave(this.trackId);
     this._refreshMenu();
     this.physics.resetToStart();
     this.effects.reset();
     this.syncCarVisual(0.016);
     this.camera.updateMenu(0);
+    this.world.update(0, this.worldTime);
+    this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
     this.showScreen('menu');
     this.audio.uiClick();
   }
@@ -374,8 +657,11 @@ export class Game {
   finishRun() {
     const time = this.elapsed;
     const samples = this.recorder.finish(time, this.car);
-    const result = commitRun(this.save, { time, samples });
+    const trackId = this.trackId;
+    const result = commitRun(this.save, { time, samples }, trackId);
     this.save = result.save;
+    const playerName = sanitizeName(this.playerName || DEFAULT_NAME);
+    const lb = addLeaderboardEntry(trackId, { name: playerName, time });
     this.results = {
       time,
       isNewBest: result.isNewBest,
@@ -383,6 +669,10 @@ export class Game {
       prevBestTime: result.prevBestTime,
       bestTime: this.save.best.time,
       topSpeed: this.runTopSpeed,
+      playerName,
+      rank: lb.rank,
+      entryId: lb.entry ? lb.entry.id : null,
+      leaderboardEntries: lb.entries,
     };
     this.state = 'finished';
     this.physAcc = 0;
@@ -579,14 +869,14 @@ export class Game {
     sun.target.updateMatrixWorld();
     if (this._sunWide !== wide) {
       this._sunWide = wide;
-      const r = wide ? 215 : 46;
+      const r = wide ? 230 : 46;
       const cam = sun.shadow.camera;
       cam.left = -r;
       cam.right = r;
       cam.top = r;
       cam.bottom = -r;
       cam.near = 4;
-      cam.far = 240;
+      cam.far = 260;
       cam.updateProjectionMatrix();
     }
   }

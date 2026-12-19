@@ -102,13 +102,16 @@ export function sampleCenterline(
  * Lateral offsets are positive on the driver's right.
  */
 export class Track {
-  constructor() {
+  constructor(def = null) {
+    const points = def && Array.isArray(def.controlPoints) ? def.controlPoints : CONTROL_POINTS;
     const { length, count, ds, pts } = sampleCenterline(
-      CONTROL_POINTS,
+      points,
       TRACK_SAMPLE_SPACING,
       { denseCount: 3600, smoothIterations: 600 },
     );
-    this.name = TRACK_NAME;
+    this.id = def?.id ?? 'original';
+    this.name = def?.name ?? TRACK_NAME;
+    this.def = def;
     this.length = length;
     this.count = count;
     this.ds = ds;

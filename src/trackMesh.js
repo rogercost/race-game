@@ -12,24 +12,20 @@ const SAND_Y = 0.018;
 const MARK_Y = 0.052;
 const CHECKER_Y = 0.062;
 
-const COLORS = {
+export const DEFAULT_TRACK_COLORS = {
   asphalt: '#596172',
-  sandA: '#ecd6a2',
-  sandB: '#e5cd97',
+  runoffA: '#ecd6a2',
+  runoffB: '#e5cd97',
   edgeLine: '#f7efdd',
   cream: '#f7efdd',
-  wallTop: '#fbf3e3',
+  wallPattern: ['#f7efdd', '#f7efdd', '#f7efdd', '#2f9bb3', '#f7efdd', '#f7efdd', '#eb6a52', '#f7efdd', '#f7efdd', '#2f9bb3', '#f7efdd', '#f7efdd', '#f7efdd', '#2f9bb3'],
   wallInner: '#f2e8d5',
   wallOuter: '#e2d5bf',
-  teal: '#2f9bb3',
-  coral: '#eb6a52',
   checkerDark: '#333b4a',
-  postCream: '#fbf1df',
-  postCoral: '#e9604c',
-  flagYellow: '#f3bb4c',
-  flagTeal: '#2f9bb3',
-  flagCoral: '#ee6a52',
-  flagCream: '#faf1de',
+  postA: '#e9604c',
+  postB: '#fbf1df',
+  finial: '#f3bb4c',
+  flagColors: ['#ee6a52', '#faf1de', '#2f9bb3', '#f3bb4c', '#faf1de'],
 };
 
 function hash(i) {
@@ -72,22 +68,22 @@ function addRibbon(positions, colors, samples, latA, latB, y, colorFor, filter) 
     const A = new THREE.Vector3(a.x + a.nx * aLatA, y, a.z + a.nz * aLatA);
     const B = new THREE.Vector3(a.x + a.nx * aLatB, y, a.z + a.nz * aLatB);
     const C = new THREE.Vector3(b.x + b.nx * bLatB, y, b.z + b.nz * bLatB);
-    const D = new THREE.Vector3(b.x + b.nx * bLatA, y, b.z + b.nz * bLatA);
+    const D = new THREE.Vector3(b.x + b.nx * aLatA, y, b.z + b.nz * aLatA);
     const color = colorFor(i);
     pushTri(positions, colors, A, B, C, color);
     pushTri(positions, colors, A, C, D, color);
   }
 }
 
-function buildBarriers(track) {
+function buildBarriers(track, colors) {
   const samples = track.samples;
   const n = samples.length;
   const ds = track.ds;
   const positions = [];
-  const colors = [];
+  const col = [];
   const H = WALL_HEIGHT;
   const T = WALL_THICKNESS;
-  const topPattern = ['cream', 'cream', 'cream', 'teal', 'cream', 'cream', 'coral', 'cream', 'cream', 'teal', 'cream', 'cream', 'cream', 'teal'];
+  const topPattern = colors.wallPattern;
 
   for (const side of [-1, 1]) {
     const inLat = side * WALL_OFFSET;
@@ -104,31 +100,31 @@ function buildBarriers(track) {
 
       // Top face (decorative tile pattern along the track).
       const block = Math.floor((i * ds) / 2.4) % topPattern.length;
-      const topCol = shade(COLORS[topPattern[block]], 0.97 + 0.05 * hash(i + block * 7 + (side + 1) * 13));
-      pushTri(positions, colors, aIn1, aOut1, bOut1, topCol);
-      pushTri(positions, colors, aIn1, bOut1, bIn1, topCol);
+      const topCol = shade(topPattern[block], 0.97 + 0.05 * hash(i + block * 7 + (side + 1) * 13));
+      pushTri(positions, col, aIn1, aOut1, bOut1, topCol);
+      pushTri(positions, col, aIn1, bOut1, bIn1, topCol);
 
       // Inner face (facing the track).
-      const innerCol = shade(COLORS.wallInner, 0.94 + 0.08 * hash(i + 17 + side * 5));
-      pushTri(positions, colors, aIn0, aIn1, bIn1, innerCol);
-      pushTri(positions, colors, aIn0, bIn1, bIn0, innerCol);
+      const innerCol = shade(colors.wallInner, 0.94 + 0.08 * hash(i + 17 + side * 5));
+      pushTri(positions, col, aIn0, aIn1, bIn1, innerCol);
+      pushTri(positions, col, aIn0, bIn1, bIn0, innerCol);
 
       // Outer face.
-      const outerCol = shade(COLORS.wallOuter, 0.94 + 0.08 * hash(i + 41 + side * 9));
-      pushTri(positions, colors, aOut0, aOut1, bOut1, outerCol);
-      pushTri(positions, colors, aOut0, bOut1, bOut0, outerCol);
+      const outerCol = shade(colors.wallOuter, 0.94 + 0.08 * hash(i + 41 + side * 9));
+      pushTri(positions, col, aOut0, aOut1, bOut1, outerCol);
+      pushTri(positions, col, aOut0, bOut1, bOut0, outerCol);
     }
   }
-  const mesh = buildGeometry(positions, colors, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const mesh = buildGeometry(positions, col, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.name = 'barriers';
   return mesh;
 }
 
-function buildStartChecker(track) {
+function buildStartChecker(track, colors) {
   const positions = [];
-  const colors = [];
+  const col = [];
   const rows = 4;
   const cols = 10;
   const sStart = -1.6;
@@ -147,26 +143,26 @@ function buildStartChecker(track) {
       const l0 = latMin + c * colW;
       const l1 = l0 + colW;
       const dark = (r + c) % 2 === 0;
-      const col = shade(dark ? COLORS.checkerDark : COLORS.cream, 0.97 + 0.04 * hash(r * 17 + c));
+      const color = shade(dark ? colors.checkerDark : colors.cream, 0.97 + 0.04 * hash(r * 17 + c));
       const y = CHECKER_Y + r * 0.0004;
       const A = P(s0, l0, y), B = P(s0, l1, y), C = P(s1, l1, y), D = P(s1, l0, y);
-      pushTri(positions, colors, A, B, C, col);
-      pushTri(positions, colors, A, C, D, col);
+      pushTri(positions, col, A, B, C, color);
+      pushTri(positions, col, A, C, D, color);
     }
   }
-  const mesh = buildGeometry(positions, colors);
+  const mesh = buildGeometry(positions, col);
   mesh.receiveShadow = true;
   return mesh;
 }
 
-function buildStartGate(track) {
+function buildStartGate(track, colors) {
   const group = new THREE.Group();
   group.name = 'start-gate';
   const postLat = ROAD_HALF_WIDTH + 1.5;
   const poseL = track.poseAt(0, -postLat);
   const poseR = track.poseAt(0, postLat);
   const baseY = SAND_Y;
-  const bands = [COLORS.postCoral, COLORS.postCream, COLORS.postCoral, COLORS.postCream];
+  const bands = [colors.postA, colors.postB, colors.postA, colors.postB];
   const bandH = 1.12;
   const postTops = [];
   for (const pose of [poseL, poseR]) {
@@ -180,7 +176,7 @@ function buildStartGate(track) {
     }
     const finial = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.24, 0),
-      new THREE.MeshLambertMaterial({ color: COLORS.flagYellow, flatShading: true }),
+      new THREE.MeshLambertMaterial({ color: colors.finial, flatShading: true }),
     );
     finial.position.set(pose.x, baseY + bandH * bands.length + 0.16, pose.z);
     finial.castShadow = true;
@@ -207,8 +203,8 @@ function buildStartGate(track) {
 
   // Bunting triangles
   const positions = [];
-  const colors = [];
-  const flagColors = [COLORS.flagCoral, COLORS.flagCream, COLORS.flagTeal, COLORS.flagYellow, COLORS.flagCream];
+  const col = [];
+  const flagColors = colors.flagColors;
   const flagCount = 17;
   for (let k = 0; k < flagCount; k++) {
     const t0 = (k + 0.2) / flagCount;
@@ -218,17 +214,22 @@ function buildStartGate(track) {
     const b = ropePoint(t1);
     const m = ropePoint(tm);
     const apex = new THREE.Vector3(m.x, m.y - 0.42, m.z);
-    const col = shade(flagColors[k % flagColors.length], 0.98 + 0.04 * hash(k * 3));
-    pushTri(positions, colors, a, apex, b, col);
+    const color = shade(flagColors[k % flagColors.length], 0.98 + 0.04 * hash(k * 3));
+    pushTri(positions, col, a, apex, b, color);
   }
-  const flags = buildGeometry(positions, colors, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const flags = buildGeometry(positions, col, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   flags.castShadow = true;
   group.add(flags);
   return group;
 }
 
 /** Build all static track meshes (asphalt, runoff, markings, start gate, barriers). */
-export function buildTrackMeshes(track) {
+export function buildTrackMeshes(track, palette = null) {
+  const colors = { ...DEFAULT_TRACK_COLORS, ...(palette?.track || palette || {}) };
+  // Guard against themes that only override a few fields with partial arrays.
+  if (!Array.isArray(colors.wallPattern) || colors.wallPattern.length === 0) colors.wallPattern = DEFAULT_TRACK_COLORS.wallPattern;
+  if (!Array.isArray(colors.flagColors) || colors.flagColors.length === 0) colors.flagColors = DEFAULT_TRACK_COLORS.flagColors;
+
   const group = new THREE.Group();
   group.name = 'track';
   const samples = track.samples;
@@ -238,7 +239,7 @@ export function buildTrackMeshes(track) {
     const pos = [];
     const col = [];
     addRibbon(pos, col, samples, -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, ROAD_Y, (i) =>
-      shade(COLORS.asphalt, 0.94 + 0.1 * hash(i)),
+      shade(colors.asphalt, 0.94 + 0.1 * hash(i)),
     );
     const road = buildGeometry(pos, col);
     road.receiveShadow = true;
@@ -246,7 +247,7 @@ export function buildTrackMeshes(track) {
     group.add(road);
   }
 
-  // Sand runoff on both sides of the asphalt.
+  // Runoff on both sides of the asphalt (theme-colored shoulder).
   {
     const pos = [];
     const col = [];
@@ -254,7 +255,7 @@ export function buildTrackMeshes(track) {
       const latA = side * ROAD_HALF_WIDTH;
       const latB = side * (ROAD_HALF_WIDTH + SHOULDER_WIDTH + 0.05);
       addRibbon(pos, col, samples, latA, latB, SAND_Y, (i) =>
-        shade(i % 2 === 0 ? COLORS.sandA : COLORS.sandB, 0.95 + 0.07 * hash(i + side * 31)),
+        shade(i % 2 === 0 ? colors.runoffA : colors.runoffB, 0.95 + 0.07 * hash(i + side * 31)),
       );
     }
     const sand = buildGeometry(pos, col);
@@ -271,7 +272,7 @@ export function buildTrackMeshes(track) {
       const latA = side * (ROAD_HALF_WIDTH - 0.46);
       const latB = side * (ROAD_HALF_WIDTH - 0.24);
       addRibbon(pos, col, samples, latA, latB, MARK_Y, (i) =>
-        shade(COLORS.edgeLine, 0.95 + 0.04 * hash(i + 7)),
+        shade(colors.edgeLine, 0.95 + 0.04 * hash(i + 7)),
       );
     }
     const edges = buildGeometry(pos, col);
@@ -290,7 +291,7 @@ export function buildTrackMeshes(track) {
       -0.09,
       0.09,
       MARK_Y,
-      () => new THREE.Color(COLORS.edgeLine),
+      () => new THREE.Color(colors.edgeLine),
       (i) => {
         const s = i * track.ds;
         const nearStart = s < 2.2 || s > track.length - 2.2;
@@ -302,11 +303,11 @@ export function buildTrackMeshes(track) {
     group.add(dashes);
   }
 
-  const checker = buildStartChecker(track);
+  const checker = buildStartChecker(track, colors);
   checker.name = 'start-checker';
   group.add(checker);
 
-  group.add(buildStartGate(track));
-  group.add(buildBarriers(track));
+  group.add(buildStartGate(track, colors));
+  group.add(buildBarriers(track, colors));
   return group;
 }
