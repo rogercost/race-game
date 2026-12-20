@@ -150,19 +150,27 @@ class Minimap {
     ctx.lineTo(0, 2.9);
     ctx.lineTo(-4.7, 5.4);
     ctx.closePath();
-    ctx.fillStyle = '#ee5a47';
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
-    ctx.lineWidth = 1.7;
-    ctx.strokeStyle = '#fff8ec';
-    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1.9;
+    ctx.strokeStyle = '#223247';
+    ctx.lineJoin = 'miter';
     ctx.stroke();
     ctx.restore();
 
     ctx.restore();
 
-    // Ring
+    // Angular octagonal rim
     ctx.beginPath();
-    ctx.arc(half, half, half - 3, 0, Math.PI * 2);
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 8 + (i * Math.PI) / 4;
+      const r = half - 4;
+      const px = half + Math.cos(a) * r;
+      const py = half + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -237,7 +245,7 @@ export class Hud {
     this._setText('time', this.elTime, formatTime(elapsed));
     const kmh = Math.round(car.speed * 3.6);
     this._setText('speed', this.elSpeed, String(kmh));
-    const pct = clamp(kmh / 140, 0, 1) * 100;
+    const pct = clamp(kmh / 180, 0, 1) * 100;
     this.elGauge.style.strokeDashoffset = String(100 - pct);
     const gaugeOpacity = kmh > 0 ? '1' : '0';
     if (this._last.gaugeOpacity !== gaugeOpacity) {

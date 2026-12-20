@@ -1,9 +1,9 @@
 # Coastal Hot-Lap
 
-A sunny, low-poly top-down time trial built with **Three.js**, **Rapier** physics and **Vite**.
-One convertible roadster, **eight handcrafted themed circuits**, per-track ghosts and local leaderboards, one perfect lap.
+A sunny, low-poly top-down time trial built with **Three.js** and **Vite**, with handling ported from Scratch **Drifting Sim 6**.
+One pale-mint retro wedge coupe, **eight handcrafted themed circuits**, per-track ghosts and local leaderboards, one perfect lap.
 
-![Tracks: 8 themed circuits](https://img.shields.io/badge/tracks-8%20themed%20circuits-1e8fa8) ![Physics: Rapier ray-cast vehicle](https://img.shields.io/badge/physics-Rapier%20ray--cast%20vehicle-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
+![Tracks: 8 themed circuits](https://img.shields.io/badge/tracks-8%20themed%20circuits-1e8fa8) ![Physics: Drifting Sim 6 scratch port](https://img.shields.io/badge/physics-Drifting%20Sim%206%20scratch%20port-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
 
 ## Quick start
 
@@ -17,7 +17,7 @@ node tools/check-tracks.mjs        # geometry + world-build audit for all 8 trac
 node tools/check-tracks.mjs --sim  # also drive an autopilot lap on every track
 ```
 
-Requires Node 20.19+ (or 22.12+); developed on Node 24. The game needs a browser with WebGL2 and WebAssembly.
+Requires Node 20.19+ (or 22.12+); developed on Node 24. The game needs a browser with WebGL2.
 
 ## Tracks
 
@@ -72,38 +72,44 @@ hills, buildings, props and (on most tracks) subtle animations.
 Gamepads are intentionally not supported in this prototype. Multi-touch is supported for touch
 play (steer and pedal at the same time).
 
-## Physics: Rapier ray-cast vehicle
+## Physics: Scratch Drifting Sim 6 drift model
 
-The roadster is simulated with [`@dimforge/rapier3d-compat`](https://www.npmjs.com/package/@dimforge/rapier3d-compat):
+The handling is a 3D, fixed-timestep port of the player-collider physics in surlo_gamez's Scratch
+project [Drifting Sim 6 (#877754742)](https://scratch.mit.edu/projects/877754742), rewritten in SI
+units in [`src/physics.js`](src/physics.js) — no external physics engine is needed.
 
-- The roadster is a **dynamic rigid body** (820 kg) with a low centre of mass and four **ray-cast
-  suspension wheels** driven by Rapier's `DynamicRayCastVehicleController`.
-- **Suspension, weight transfer, body roll and brake dive** come from the simulation — the rendered car
-  takes its orientation from the chassis quaternion and per-wheel suspension travel, steering angles and
-  spin directly from the vehicle controller.
-- **Tyres and drivetrain:** high-torque all-wheel drive with a flat, electric-motor-like torque curve
-  (18,000 N, 0–100 km/h in about **2.1 s**, ~136 km/h top speed), speed-sensitive steering lock, and
-  anti-lock-like braking that keeps the wheels planted instead of locking or flipping the car. High
-  lateral grip (slip 3.0 front / 2.3 rear plus doubled steering lock) lets the car pull about **2.6 g**
-  in a steady half-lock corner and peak near 2.8 g with all four wheels planted. Front tyres still bite
-  harder than the loose rear, and a slip-angle drift controller layered on the ray-cast tyres makes the
-  rear catchable on a keyboard: half steering grips cleanly, while holding full steering into a corner
-  steps the rear out into a steady, smoky ~24° slide even without braking — releasing the key or
-  counter-steering snaps the car straight again in about 0.3 s. A brake tap mid-corner also rotates the
-  nose into a controlled slide.
-- **Progressive keyboard steering:** the applied lock ramps up from gentle to full over ~0.5 s while a
-  steering key is held (so quick taps make fine corrections and a direction change restarts the ramp), and
-  straightens immediately when the key is released. Combined with the loose rear, the longer you hold a
-  turn the more lock and slide you unlock.
-- **Barriers are real colliders:** a continuous chain of fixed cuboid colliders follows both barrier walls
-  on every track, so impacts bounce and scrub speed physically and register as wall hits for camera shake
-  and sound. Wheel ray-casts are filtered to the ground only.
-- **Surfaces:** off-track detection still comes from the centerline projection, but now it swaps tyre grip
-  and drive force and applies runoff drag above a low speed cap, so running wide bogs the car down and
-  kicks up dust. Each theme labels and colors its own runoff (sand, dust, snow, pine needles, kerb, grass).
-  There is no auto-reset; press `R` if you get stuck (lap clock keeps running).
-- Physics runs at a **fixed 120 Hz** step inside the main loop; the tuning table lives at the top of
-  [`src/physics.js`](src/physics.js) (`CAR`).
+- **Separate engine scalar and velocity vector.** A signed engine-speed scalar accelerates along the
+  nose, coasts with friction when no pedal is held, brakes at double rate, and reverses. The world-space
+  velocity vector is nudged toward the heading every step and multiplied by the DS6 grip factor, so the
+  car keeps sideways momentum when the nose rotates away — that separation is what makes the drifting
+  feel.
+- **Yaw inertia + self-alignment.** Steering adds yaw torque proportional to `sqrt(speed)`; yaw has
+  inertia, and a self-aligning torque pulls the nose back toward the direction of travel (Scratch's
+  `rotate amount` / `turn resistance`). There is no progressive steering ramp or speed-sensitive lock:
+  steering applies immediately, so holding full lock at speed spins the tail out, while DS6-style
+  short taps (about 3 frames on / 3 off at 30 Hz) hold a steady ~45° drift. Releasing steering or
+  counter-steering catches the slide, and the nose realigns with travel.
+- **DS6 car data, tightened and rescaled for fast straights.** The Scratch "cobra" handling values
+  (grip 0.98, angular friction 0.9, coast friction 0.99, turn speed 0.37, turn resistance 0.01) are
+  converted to 120 Hz rates, nudged a little tighter for more precise lines (grip 0.975, angular
+  friction 0.885) and scaled to a **48 m/s (~173 km/h) top speed** with a 2.2 s engine spool. That
+  gives a punchy scalar-driven launch (~0–100 km/h in about 2.4 s, ~150 km/h in ~3.9 s), a ~72 s
+  DS6-style autopilot lap of Lighthouse Loop, a slightly smaller held-tap drift angle (~40–45°) and
+  plenty of pull down the long straights. Reverse is capped separately at ~17 m/s (~62 km/h).
+- **Barriers bounce and scrub speed.** Each barrier line is tested against the coupe's oriented
+  footprint. On impact the normal velocity component is reflected with a 0.2 bounce (Scratch's
+  `-1.2` normal impulse) and the engine scalar is multiplied by the travel-direction dot product
+  before/after the hit, so glancing blows carry on while head-on hits stop the car. Impacts still feed
+  camera shake, sparks and the barrier thud sound.
+- **Forgiving runoff on top of DS6.** Off the asphalt, grip decay rises gently (×1.2), drive keeps 80%
+  force, the engine scalar is capped at 24 m/s (~86 km/h) and a light extra drag slows you while
+  kicking up dust. Running wide costs time but stays driveable without a reset. Each theme labels and
+  colours its own runoff (sand, dust, snow, pine needles, kerb, grass); press `R` if you do get stuck
+  (the lap clock keeps running).
+- **Cosmetic suspension.** Body roll, brake dive, squat and wheel travel are light-weight visual
+  read-outs layered over the planar DS6 model; the wheels stay planted and the body leans over them.
+- Physics runs at a **fixed 120 Hz** step inside the main loop; the DS6 constants and tuning table live
+  at the top of [`src/physics.js`](src/physics.js) (`CAR`).
 
 ### Camera
 
@@ -122,8 +128,13 @@ is framed beside the menu card.
   campfire, tumbleweeds and more).
 - Handcrafted low-poly circuits (915–1,057 m) with themed asphalt, runoff, barrier patterns, start
   checker and bunting gate, all validated for minimum corner radius and self-clearance.
-- Low-poly convertible roadster with a sun-hatted driver, roll hoops and fully wired wheels; the body
-  leans, dives and squats through the physics suspension.
+- Low-poly pale-mint retro wedge coupe modelled after the Unreal reference car: clean low two-door
+  body with a lower, sleeker black roof and one large opaque black side-glass/hatch sail per side (no
+  B-pillar), rectangular lamps in black housings, blank white front plate, black bumper openings and
+  beltline trim, amber corner/side markers, thick angular black wheel-arch lips, tinted windscreen
+  over two taupe seats and a steering wheel, tuck-in pale grey dish wheels on black tyres and a modest
+  body-colour rear spoiler over a body-coloured rear bumper. Body roll, dive and squat are cosmetic
+  suspension read-outs over the DS6 physics.
 - Full hot-lap kit **per track**: 20 Hz ghost recording, translucent ghost car, live delta by track
   progress, best lap + attempt history in `localStorage`, results screen with “New Best” badge.
 - **Per-track leaderboards**: enter a driver name, top-10 times saved for each circuit, shown on the
@@ -142,11 +153,11 @@ is framed beside the menu card.
 ```
 index.html            HUD, overlays (menu / pause / results), countdown, touch controls
 src/
-  main.js             Async boot (waits for Rapier WASM), renderer, shared scene, lights, resize, RAF loop
+  main.js             Async boot (waits for physics init), renderer, shared scene, lights, resize, RAF loop
   game.js             State machine (menu → countdown → racing → finished / paused), track loading and
                       disposal, UI wiring, run lifecycle, ghost recording/playback, deltas, results
-  physics.js          Rapier world, ray-cast vehicle, suspension/tyre/brake tuning, barrier and
-                      ground colliders, surface handling, derived car state for rendering/audio
+  physics.js          Scratch Drifting Sim 6-style drift physics: engine scalar, grip-decayed velocity
+                      vector, yaw inertia/self-align, barrier bounce, runoff, cosmetic suspension read-outs
   trackData.js        Original Lighthouse Loop control points (1,057 m) and shared track constants
   track.js            Centerline sampling/smoothing, Track queries (nearest, poseAt), math helpers
   trackMesh.js        Themed road, runoff, markings, barriers, start checker and bunting gate meshes
@@ -165,18 +176,19 @@ src/
     farms.js          Barnyard Bend — farm circuit, palette and scenery
     airport.js        Runway Rush — airport circuit, palette and scenery
   leaderboard.js      Per-track top-10 leaderboards, driver-name persistence, sanitising
-  carModel.js         Procedural roadster + ghost material variant
+  carModel.js         Procedural retro wedge coupe + ghost material variant
   camera.js           Rotating chase camera, themed menu framing, speed zoom, impact shake
   effects.js          Skid-mark ring buffer, low-poly smoke and runoff/dust particle pools
   ghost.js            Per-track localStorage saves, LapRecorder (20 Hz), GhostPlayer, commitRun()
   audio.js            Procedural WebAudio synths, SFX, music sequencer, mute handling
   input.js            Keyboard + multi-touch pointer controls
   hud.js              DOM HUD updates, formatting, themed rotating minimap canvas renderer
-  style.css           Coastal UI theme, track picker, leaderboards, HUD, screens, touch layouts
+  style.css           Blocky polygonal UI theme (Bungee / Chakra Petch / Share Tech Mono), track picker, leaderboards, HUD, screens, touch layouts
+public/fonts/         Self-hosted woff2 webfonts (no runtime CDN requests)
 tests/                node --test suites (track, all-track geometry/worlds, physics, ghost, leaderboard, HUD)
 tools/
   eval-track.mjs      Circuit analysis (lap length, corner radii, clearances, SVG preview)
-  sim-lap.mjs         Pure-pursuit autopilot lap simulation on the Rapier car (optional track id)
+  sim-lap.mjs         Drift-aware autopilot lap simulation on the DS6 car (optional track id)
   design-track.mjs    Straight-and-arc circuit generator with SVG preview for authoring tracks
   check-tracks.mjs    Audits every registered track (geometry, world build, optional autopilot lap)
   qa/                 Optional browser QA scripts for playwright-cli (manual run, not part of npm test)
@@ -200,12 +212,11 @@ session and never throws.
 
 ### Tuning & editing
 
-- **Handling / physics:** edit `CAR` at the top of `src/physics.js` (engine force and torque curve,
-  brake force/bias, steering radius model, suspension stiffness/damping, tyre slip, centre-of-mass
-  offset, runoff limits, barrier friction/restitution, progressive steering ramp and drift-controller
-  gains). Run `npm test` to check the feel assertions and an autopilot lap; run
-  `node tools/sim-lap.mjs 11.5 verbose` for the original track or `node tools/sim-lap.mjs 12 verbose city`
-  to print lap time, top speed and slip for any track.
+- **Handling / physics:** edit `CAR` and the `DS6` source constants at the top of `src/physics.js`
+  (top speed, engine spool time, grip decay, yaw inertia, steering torque, self-alignment, wall
+  bounce/friction loss, runoff limits, visual suspension gains). Run `npm test` to check the DS6 feel
+  assertions and autopilot laps on every track; run `node tools/sim-lap.mjs 8 verbose` for the original
+  track or `node tools/sim-lap.mjs 12 verbose city` to print lap time, top speed and slip for any track.
 - **Tracks & themes:** each track lives in `src/tracks/<id>.js` and exports `{ id, name, themeLabel,
   shortLabel, blurb, controlPoints, palette, camera, buildWorld(track, kit) }`. New layouts can be
   sketched with `node tools/design-track.mjs '<maneuvers JSON>' out.svg` (see the header comment in the
@@ -235,10 +246,10 @@ session and never throws.
   checks per-track isolation and persistence across reloads.
 - `e2e-tracks-race.js` — drives a full autopilot lap on a themed track through the real game loop,
   verifies ghost recording/playback, results leaderboard, pause/resume and return to menu.
-- `e2e-rapier.js` — steps the simulation deterministically for a full autopilot lap with screenshots at
-  key corners, the lighthouse straight and the results screen.
-- `e2e-feel.js` — sustained-steer drift and release recovery, brake-tap/power slide, reset,
-  runoff/barrier impact, pause overlay, then two full laps with the ghost car and results comparisons.
+- `e2e-rapier.js` (historical name) — steps the simulation deterministically for a full autopilot lap
+  with screenshots at key corners, the lighthouse straight and the results screen.
+- `e2e-feel.js` — drift/release checks, reset, runoff, pause overlay, then two full autopilot laps
+  with the ghost car and results comparisons.
 - `e2e-realtime.js` — real-time keyboard flow: Enter to start, ArrowUp driving, R reset, Esc/Enter
   pause, M mute, and return to the menu with focus checks.
 - `e2e-mobile.js` — mobile emulation for the touch prompt, portrait/landscape HUD layouts and synthetic
@@ -252,14 +263,14 @@ This is a local-first arcade time-trial prototype: one car, eight ~1 km themed c
 each, keyboard + optional touch input, per-track ghost/best saves and local leaderboards (names are free
 text, stored only in this browser — there is no online server or verification).
 
-- The production JS bundle is ~5.4 MB raw (~2 MB gzip) because Rapier's WASM is inlined in the compat
-  build alongside Three.js; it loads locally/offline with no external asset requests. All 8 worlds are
-  built procedurally on demand when selected.
+- The production JS bundle is ~1.1 MB raw (~310 KB gzip) — Three.js plus the game, without any physics
+  WASM dependency. It loads locally/offline with no external asset requests; all 8 worlds are built
+  procedurally on demand when selected.
 - Music/SFX are synthesized live and require a user gesture to start audio (the first tap/click or
   pressing Start/Enter); headless/automated browsers may not produce audible output.
-- The physics car is tuned for digital keyboard input with progressive steering lock, a slip-angle
-  drift controller and anti-lock-like brakes; it does not simulate an H-pattern gearbox, clutch, tyre
-  temperature or damage.
+- The DS6-derived handling is tuned for digital keyboard/touch input where quick steering taps are
+  the finesse: no assistance or ABS, and holding full lock spins the car. It does not simulate an
+  H-pattern gearbox, clutch, tyre temperature, weight transfer physics or damage.
 - Low-FPS situations are handled by catching up fixed 120 Hz steps (down to roughly 10 fps real time);
   below that, simulation slows rather than teleporting.
 - Leaderboards are per-browser/local only (no cloud sync); names are sanitised and HTML-escaped when

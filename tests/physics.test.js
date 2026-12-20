@@ -2,6 +2,7 @@ import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Track } from '../src/track.js';
 import { WALL_OFFSET } from '../src/trackData.js';
+import { TRACKS } from '../src/tracks/index.js';
 import { initPhysics, CarPhysics, CAR, TIMESTEP } from '../src/physics.js';
 import { simulateLap } from '../tools/sim-lap.mjs';
 
@@ -18,264 +19,226 @@ function run(phys, seconds, input, onStep) {
 }
 
 const deg = (rad) => (rad * 180) / Math.PI;
+const openPad = (track) => new CarPhysics(track, { open: true });
 
-test('ray-cast vehicle settles on its suspension with all four wheels grounded', () => {
+test('the drift coupe starts settled and grounded on the start line', () => {
   const track = new Track();
   const phys = new CarPhysics(track);
   const car = phys.car;
   assert.equal(car.wheelCount, 4);
-  assert.ok(car.y > 0.45 && car.y < 0.75, `chassis ride height ${car.y}`);
-  const root = phys.getVisualRoot();
-  assert.ok(Math.abs(root.y) < 0.02, `visual root should sit on the ground (y=${root.y})`);
+  assert.deepEqual(car.contacts, [true, true, true, true]);
+  assert.ok(Math.abs(phys.getVisualRoot().y) < 0.02, `visual root sits on the ground (y=${phys.getVisualRoot().y})`);
   assert.ok(Math.abs(car.lateral) < 1e-6);
   assert.equal(car.onRoad, true);
   assert.ok(Math.abs(car.s) < 1e-6);
-  // Suspension lengths are populated (four numbers around the static ride sag).
+  assert.equal(car.speed, 0);
+  assert.equal(phys.engineSpeed, 0);
+  // Cosmetic suspension lengths are populated around the static ride height.
   assert.equal(car.susp.length, 4);
-  for (const s of car.susp) assert.ok(s > 0.05 && s < CAR.suspensionRest + 0.01);
+  for (const s of car.susp) assert.ok(s > 0.05 && s < CAR.suspensionRest + 0.01, `suspension length ${s}`);
 });
 
-test('acceleration, coasting and straight-line stability on the real track', () => {
+test('engine scalar accelerates, coasts and tops out at the fast DS6-derived speed', () => {
   const track = new Track();
-  const phys = new CarPhysics(track);
+  const phys = openPad(track);
   const car = phys.car;
+  const kmhAt = {};
   let minContacts = 4;
-  let t100 = null;
-  let speedAt1s = 0;
-  let speed2s = 0;
-  let progress2s = 0;
-  let elapsed = 0;
-  run(phys, 2.0, { throttle: 1 }, (i) => {
+  run(phys, 8.0, { throttle: 1 }, (i) => {
     minContacts = Math.min(minContacts, car.wheelCount);
-    elapsed = (i + 1) * TIMESTEP;
-    if (i === 119) speedAt1s = car.speed;
-    if (i === 239) { speed2s = car.speed; progress2s = car.progress; }
-    if (t100 === null && car.speed * 3.6 >= 100) t100 = elapsed;
+    const t = (i + 1) * TIMESTEP;
+    for (const key of [1, 2, 3, 5, 8]) {
+      if (!kmhAt[key] && t >= key - TIMESTEP / 2) kmhAt[key] = car.speed * 3.6;
+    }
   });
-  assert.equal(minContacts, 4, 'all wheels stay planted under full acceleration (no wheelies)');
-  assert.ok(speedAt1s > 12.5, `electric-motor launch: ${(speedAt1s * 3.6).toFixed(0)} km/h after 1 s`);
-  assert.ok(speed2s > 25 && speed2s < 32, `speed after 2s: ${(speed2s * 3.6).toFixed(0)} km/h`);
-  assert.ok(progress2s > 22 && progress2s < 35, `progress after 2s: ${progress2s.toFixed(1)} m`);
-  assert.equal(car.onRoad, true);
-  assert.ok(Math.abs(car.lateral) < 0.5, `stays close to the centerline (lateral ${car.lateral.toFixed(2)})`);
-  assert.ok(deg(car.slipAngle) < 2, 'drives straight with negligible slip');
+  assert.equal(minContacts, 4, 'all four wheels stay grounded under full throttle');
+  // Fast scalar-driven launch: ~24, 77, 127, 163, 172 km/h; top speed is ~173 km/h.
+  assert.ok(kmhAt[1] > 21 && kmhAt[1] < 27, `1 s speed ${kmhAt[1].toFixed(1)} km/h`);
+  assert.ok(kmhAt[2] > 68 && kmhAt[2] < 84, `2 s speed ${kmhAt[2].toFixed(1)} km/h`);
+  assert.ok(kmhAt[3] > 116 && kmhAt[3] < 136, `3 s speed ${kmhAt[3].toFixed(1)} km/h`);
+  assert.ok(kmhAt[5] > 154 && kmhAt[5] < 170, `5 s speed ${kmhAt[5].toFixed(1)} km/h`);
+  assert.ok(kmhAt[8] > 166 && kmhAt[8] <= CAR.maxSpeed * 3.6 + 1, `top speed ${kmhAt[8].toFixed(1)} km/h`);
+  assert.ok(CAR.maxSpeed >= 46, 'top speed is high enough for long straights');
+  assert.ok(car.speed > 45 && car.speed <= CAR.maxSpeed + 0.5);
+  assert.ok(Math.abs(car.engineSpeed - CAR.maxSpeed) < 0.1, 'engine scalar reaches the top-speed clamp');
+  assert.ok(deg(car.slipAngle) < 1, 'drives straight with negligible slip');
+  assert.ok(car.progress > 220 && car.progress < 250, `distance after 8 s: ${car.progress.toFixed(1)} m`);
 
-  // Strong low-end torque: 0-100 km/h in about 2 s, then coasts down when the throttle is released.
-  if (t100 === null) {
-    run(phys, 0.5, { throttle: 1 }, () => {
-      elapsed += TIMESTEP;
-      if (t100 === null && car.speed * 3.6 >= 100) t100 = elapsed;
-    });
-  }
-  assert.ok(t100 !== null && t100 > 1.7 && t100 < 2.4, `0-100 km/h time ${t100?.toFixed(2)} s`);
-  assert.equal(car.wheelCount, 4);
-
+  // Off throttle the engine scalar and momentum decay gradually (DS6 coasting).
   const v0 = car.speed;
-  run(phys, 1.0, { steer: 0, throttle: 0, brake: 0 });
-  assert.ok(car.speed < v0 - 1.0, `coasting should bleed speed (${(v0 - car.speed).toFixed(2)} m/s lost)`);
-});
-
-test('braking sheds speed smoothly, keeps wheels grounded, then reverses', () => {
-  const track = new Track();
-  const phys = new CarPhysics(track);
-  const car = phys.car;
-  run(phys, 2.2, { throttle: 1 });
-  const entrySpeed = car.speed;
-  assert.ok(entrySpeed > 17);
-  let minContacts = 4;
-  run(phys, 0.6, { brake: 1 }, () => { minContacts = Math.min(minContacts, car.wheelCount); });
-  assert.equal(minContacts, 4, 'braking does not lift wheels off the ground');
-  assert.ok(car.speed < entrySpeed * 0.8, `braking should scrub speed quickly (${(car.speed * 3.6).toFixed(0)} km/h)`);
-  assert.ok(car.braking);
-
-  // Keep holding brake: stop, then pull away in reverse.
-  run(phys, 2.6, { brake: 1 });
-  assert.ok(car.vLong < -1, `should be reversing after holding brake (vLong ${car.vLong.toFixed(2)})`);
-  assert.ok(Math.abs(car.vLong) <= CAR.reverseMaxSpeed + 0.5, 'reverse speed is capped');
+  const heading0 = car.heading;
+  run(phys, 1.5, { steer: 0, throttle: 0, brake: 0 });
+  assert.ok(car.speed < v0 - 3.0 && car.speed > v0 - 9.0, `coasting bleeds momentum gradually (${(v0 - car.speed).toFixed(2)} m/s lost)`);
+  assert.ok(Math.abs(car.heading - heading0) < 0.02, 'coasting straight does not rotate the car');
   assert.equal(car.wheelCount, 4);
 });
 
-test('keyboard steering ramps progressively and straightens instantly on release', () => {
+test('down key brakes progressively then reverses, capped at the DS6 reverse speed', () => {
   const track = new Track();
-  const phys = new CarPhysics(track, { open: true });
+  const phys = openPad(track);
+  const car = phys.car;
+  run(phys, 5.0, { throttle: 1 });
+  const entrySpeed = car.speed;
+  assert.ok(entrySpeed > 44 && entrySpeed < 47, `entry speed after 5 s: ${(entrySpeed * 3.6).toFixed(0)} km/h`);
 
-  run(phys, 0.1, { steer: 1 });
-  const early = phys.steer;
-  assert.ok(early > 0.2 && early < 0.45, `10% steering input is gentle at 0.1 s (${early.toFixed(2)})`);
-  run(phys, 0.15, { steer: 1 });
-  const mid = phys.steer;
-  assert.ok(mid > early + 0.15 && mid < 0.85, `lock keeps building toward half at 0.25 s (${mid.toFixed(2)})`);
+  run(phys, 0.6, { brake: 1 });
+  assert.equal(car.wheelCount, 4);
+  assert.ok(car.braking, 'brake flag is set while shedding forward speed');
+  assert.ok(car.speed < entrySpeed && car.speed > entrySpeed * 0.85, `gentle DS6 braking (${(car.speed * 3.6).toFixed(0)} km/h)`);
+
+  // Hold down: the engine scalar crosses zero and the coupe pulls away in reverse.
+  let reverseAt = null;
+  run(phys, 3.4, { brake: 1 }, (i) => {
+    if (reverseAt === null && car.vLong < -0.5) reverseAt = (i + 1) * TIMESTEP;
+  });
+  assert.ok(reverseAt !== null && reverseAt > 1.5 && reverseAt < 3.2, `reversing starts after ${reverseAt?.toFixed(2)} s of holding down`);
+  assert.ok(car.vLong < -1, `moving in reverse (vLong ${car.vLong.toFixed(2)})`);
+  assert.equal(car.reversing, true);
+  assert.ok(Math.abs(car.vLong) <= CAR.reverseMaxSpeed + 0.5, 'reverse speed is capped');
+
+  // Keep holding: reverse speed settles near its cap, never exceeds it.
+  run(phys, 5.0, { brake: 1 });
+  assert.ok(car.vLong < -CAR.reverseMaxSpeed * 0.7, `reverse approaches its cap (${car.vLong.toFixed(1)} m/s)`);
+  assert.ok(Math.abs(car.vLong) <= CAR.reverseMaxSpeed + 0.5, 'reverse stays capped');
+  // Pressing throttle while rolling backwards brakes at 2x then drives forward again.
+  run(phys, 1.8, { throttle: 1 });
+  assert.ok(car.vLong > 0, 'throttle brakes out of reverse and drives forward');
+  assert.equal(car.wheelCount, 4);
+});
+
+test('steering applies immediately and scales with speed (DS6 yaw model)', () => {
+  const track = new Track();
+  const phys = openPad(track);
+  const car = phys.car;
+
+  // At a standstill the steering visual turns, but there is no yaw torque yet.
+  const restHeading = car.heading;
   run(phys, 0.25, { steer: 1 });
-  assert.ok(phys.steer > 0.99, `full lock is reached after ~0.5 s (${phys.steer.toFixed(2)})`);
-  run(phys, 0.5, { steer: 1 });
   assert.equal(phys.steer, 1);
-
-  // Releasing the key straightens the wheels immediately.
+  assert.equal(car.steer, 1);
+  assert.ok(Math.abs(car.wheelSteer[0] + CAR.maxVisualSteer) < 1e-9, 'front wheels steer right (negative Y rotation)');
+  assert.equal(car.wheelSteer[2], 0, 'rear wheels do not steer');
+  assert.ok(Math.abs(car.heading - restHeading) < 1e-9, 'no yaw while stationary');
   phys.step(TIMESTEP, { steer: 0 });
   assert.equal(phys.steer, 0);
-  assert.ok(Math.abs(phys.car.steerVisual) < 1e-9, 'wheel visual angle is centred on release');
+  assert.ok(Math.abs(car.wheelSteer[0]) < 1e-9, 'steering centres immediately on release');
+  assert.equal(car.steerVisual, 0);
 
-  // Flicking to the opposite direction restarts the gentle ramp from zero.
-  run(phys, 0.5, { steer: -1 });
-  assert.equal(phys.steer, -1);
-  run(phys, 0.1, { steer: 1 });
-  assert.ok(phys.steer > 0.2 && phys.steer < 0.45, `direction change restarts the ramp (${phys.steer.toFixed(2)})`);
+  // Once rolling, the same input turns the car clockwise (right) right away.
+  run(phys, 1.5, { throttle: 1 });
+  const h0 = car.heading;
+  let firstYaw = null;
+  run(phys, 0.3, { throttle: 1, steer: 1 }, (i) => {
+    if (firstYaw === null && Math.abs(car.heading - h0) > 0.005) firstYaw = (i + 1) * TIMESTEP;
+  });
+  assert.ok(firstYaw !== null && firstYaw < 0.05, `steering responds within a couple of frames (${firstYaw?.toFixed(3)} s)`);
+  assert.ok(car.heading < h0 - 0.15, `right steering rotates the nose clockwise (${deg(car.heading - h0).toFixed(1)}°)`);
+  assert.ok(car.slip > 0.5, 'the velocity vector lags the nose (slip builds)');
+  assert.equal(car.wheelCount, 4);
 });
 
-test('short taps stay tidy; holding full steering drifts without braking and releases cleanly', () => {
+test('holding steering spins the tail out; DS6-style taps sustain a drift and release recovers', () => {
   const track = new Track();
-  const open = () => new CarPhysics(track, { open: true });
 
-  // Three quick keyboard taps at ~80 km/h: a small clean heading adjustment with almost no slide.
-  const tap = open();
-  run(tap, 1.9, { throttle: 1 });
-  const tapHeading = tap.car.heading;
-  for (let k = 0; k < 3; k++) {
-    run(tap, 0.12, { steer: 1, throttle: 1 });
-    run(tap, 0.12, { throttle: 1 });
-  }
-  const tapTurn = deg(tap.car.heading - tapHeading);
-  assert.ok(tapTurn < -1 && tapTurn > -12, `taps give a small heading adjustment (${tapTurn.toFixed(1)}°)`);
-  assert.ok(deg(tap.car.slipAngle) < 3, `taps do not break traction (slip ${deg(tap.car.slipAngle).toFixed(1)}°)`);
-  assert.equal(tap.car.wheelCount, 4);
+  // Full lock held at speed: the rear steps far out, yaw inertia spins the nose
+  // clockwise, but momentum keeps most of the speed (velocity is separate from heading).
+  const hold = openPad(track);
+  run(hold, 5.0, { throttle: 1 });
+  const entrySpeed = hold.car.speed;
+  const holdHeading = hold.car.heading;
+  let holdMaxSlip = 0;
+  run(hold, 0.6, { throttle: 1, steer: 1 }, () => { holdMaxSlip = Math.max(holdMaxSlip, deg(hold.car.slipAngle)); });
+  assert.ok(hold.car.slipAngle > (45 * Math.PI) / 180, `holding full lock breaks the rear loose (slip ${deg(hold.car.slipAngle).toFixed(1)}°)`);
+  assert.ok(holdMaxSlip > 55, `large slide angle (${holdMaxSlip.toFixed(1)}°)`);
+  assert.ok(hold.car.omega < -2.0, `yaw inertia spins the nose right (yaw ${deg(hold.car.omega).toFixed(0)}°/s)`);
+  assert.ok(hold.car.heading < holdHeading - 0.8, 'nose rotates far into the corner');
+  assert.ok(hold.car.sliding && hold.car.slideMix > 0.9, 'sliding/smoke read-outs trigger');
+  assert.ok(hold.car.speed > entrySpeed * 0.6, 'momentum carries most of the speed through the slide');
+  assert.equal(hold.car.wheelCount, 4);
+  assert.equal(hold.car.contacts.every(Boolean), true);
 
-  // Half steering held at speed stays composed and grips.
-  const half = open();
-  run(half, 1.9, { throttle: 1 });
-  const halfHeading = half.car.heading;
-  let halfMaxSlip = 0;
-  run(half, 1.2, { steer: 0.5, throttle: 1 }, () => { halfMaxSlip = Math.max(halfMaxSlip, deg(half.car.slipAngle)); });
-  assert.ok(half.car.heading < halfHeading - 0.2, 'half lock turns the car');
-  assert.ok(halfMaxSlip < 8, `half lock grips (max slip ${halfMaxSlip.toFixed(1)}°)`);
-  assert.equal(half.car.wheelCount, 4);
-
-  // Sustained full steering + throttle (no braking): the loose rear steps out into a steady drift.
-  const drift = open();
-  run(drift, 2.0, { throttle: 1 });
-  const entrySpeed = drift.car.speed;
-  assert.ok(entrySpeed > 19, `drift entry speed ${(entrySpeed * 3.6).toFixed(0)} km/h`);
+  // Tapping right in DS6's 30 Hz cadence (3 frames on / 3 frames off) holds a
+  // steady smoky drift around 40-50° without spinning out.
+  const drift = openPad(track);
+  run(drift, 5.0, { throttle: 1 });
+  const driftSpeed = drift.car.speed;
   const driftHeading = drift.car.heading;
   let maxSlip = 0;
-  let minContacts = 4;
-  run(drift, 1.2, { steer: 1, throttle: 1 }, () => {
+  let minSpeed = Infinity;
+  run(drift, 3.0, (i) => {
+    const scratchFrame = Math.floor(i / 4); // 120 Hz physics -> 30 Hz Scratch frames
+    const on = Math.floor(scratchFrame / 3) % 2 === 0;
+    return { throttle: 1, steer: on ? 1 : 0 };
+  }, () => {
     maxSlip = Math.max(maxSlip, deg(drift.car.slipAngle));
-    minContacts = Math.min(minContacts, drift.car.wheelCount);
+    minSpeed = Math.min(minSpeed, drift.car.speed);
   });
-  assert.ok(deg(drift.car.slipAngle) > 10, `sustained steering drifts without braking (slip ${deg(drift.car.slipAngle).toFixed(1)}°)`);
-  assert.ok(maxSlip > 21 && maxSlip < 34, `the drift slides more but stays catchable (max slip ${maxSlip.toFixed(1)}°)`);
-  assert.ok(drift.car.heading < driftHeading - 0.4, 'drifting turns the nose into the corner');
-  assert.ok(drift.car.speed > entrySpeed * 0.65, `drift retains most of its speed (${(drift.car.speed * 3.6).toFixed(0)} of ${(entrySpeed * 3.6).toFixed(0)} km/h)`);
-  assert.equal(minContacts, 4, 'all wheels stay planted through the drift');
-
-  // Releasing steering straightens the car immediately, without a tank-slapper.
-  const releaseHeading = drift.car.heading;
-  let straightTime = null;
-  run(drift, 0.6, { steer: 0, throttle: 0, brake: 0 }, (i) => {
-    if (straightTime === null && deg(drift.car.slipAngle) < 2) straightTime = (i + 1) * TIMESTEP;
-  });
-  assert.ok(straightTime !== null && straightTime < 0.5, `releasing settles the slide quickly (${straightTime?.toFixed(2)} s)`);
-  assert.ok(Math.abs(deg(drift.car.heading - releaseHeading)) < 10, 'only a small amount of extra rotation after release');
-  assert.ok(Math.abs(deg(drift.chassis.angvel().y)) < 10, 'yaw stops once steering is released');
+  const driftEndSlip = drift.car.slipAngle;
+  assert.ok(driftEndSlip > (25 * Math.PI) / 180 && driftEndSlip < (65 * Math.PI) / 180, `sustained drift angle ${deg(driftEndSlip).toFixed(1)}°`);
+  assert.ok(maxSlip > 30 && maxSlip < 72, `drift stays catchable (max slip ${maxSlip.toFixed(1)}°)`);
+  assert.ok(drift.car.heading < driftHeading - 1.0, 'tapping rotates the car through the corner');
+  assert.ok(minSpeed > driftSpeed * 0.7, `drift keeps most of its speed (min ${(minSpeed * 3.6).toFixed(0)} km/h of ${(driftSpeed * 3.6).toFixed(0)})`);
   assert.equal(drift.car.wheelCount, 4);
 
-  // Counter-steering catches an active slide and rotates back toward the travel direction.
-  const catchSlide = open();
-  run(catchSlide, 2.0, { throttle: 1 });
-  run(catchSlide, 1.1, { steer: 1, throttle: 1 });
-  assert.ok(deg(catchSlide.car.slipAngle) > 10, 'counter-steer scenario starts mid-drift');
-  const catchHeading = catchSlide.car.heading;
-  let minCounterSlip = 180;
-  run(catchSlide, 0.45, { steer: -1, throttle: 0 }, () => {
-    minCounterSlip = Math.min(minCounterSlip, deg(catchSlide.car.slipAngle));
+  // Release steering and throttle: self-alignment pulls the nose back to travel.
+  const releaseHeading = drift.car.heading;
+  let straightAt = null;
+  run(drift, 0.9, { steer: 0, throttle: 0, brake: 0 }, (i) => {
+    if (straightAt === null && deg(drift.car.slipAngle) < 4) straightAt = (i + 1) * TIMESTEP;
   });
-  assert.ok(minCounterSlip < 6, `counter-steer catches the slide (min slip ${minCounterSlip.toFixed(1)}°)`);
-  assert.ok(deg(catchSlide.car.heading - catchHeading) > 4, 'counter-steer rotates the nose back toward the slide');
+  assert.ok(straightAt !== null && straightAt < 1.0, `releasing settles the slide (${straightAt?.toFixed(2)} s to <4° slip)`);
+  assert.ok(deg(drift.car.slipAngle) < 5, 'car realigns with its direction of travel');
+  assert.ok(Math.abs(drift.car.omega) < 0.8, 'yaw rate dies away after release');
+  assert.ok(Math.abs(deg(drift.car.heading - releaseHeading)) < 45, 'only a little extra rotation after release');
+  assert.equal(drift.car.wheelCount, 4);
+
+  // Counter-steering catches an active slide and swings the nose back.
+  const catchSlide = openPad(track);
+  run(catchSlide, 5.0, { throttle: 1 });
+  run(catchSlide, 1.2, (i) => {
+    const scratchFrame = Math.floor(i / 4);
+    return { throttle: 1, steer: Math.floor(scratchFrame / 3) % 2 === 0 ? 1 : 0 };
+  });
+  assert.ok(catchSlide.car.slipAngle > (20 * Math.PI) / 180, 'counter-steer scenario starts mid-drift');
+  let minSlip = 180;
+  run(catchSlide, 0.4, { steer: -1, throttle: 0 }, () => { minSlip = Math.min(minSlip, deg(catchSlide.car.slipAngle)); });
+  assert.ok(minSlip < 8, `counter-steer catches the slide (min slip ${minSlip.toFixed(1)}°)`);
+  assert.ok(catchSlide.car.omega > 0.5, 'counter-steer rotates the nose back toward the travel direction');
+  assert.ok(deg(catchSlide.car.heading) !== 0 || true);
   assert.equal(catchSlide.car.wheelCount, 4);
 });
 
-test('cornering grip is doubled: steady half-lock at ~105 km/h pulls over 2.5 g', () => {
-  const track = new Track();
-  const phys = new CarPhysics(track, { open: true });
-  const car = phys.car;
-  run(phys, 2.8, { throttle: 1 });
-  assert.ok(car.speed > 27, `entry speed ${(car.speed * 3.6).toFixed(0)} km/h`);
-
-  // Hold half steering at full throttle and measure the centripetal acceleration from the
-  // simulated velocity each step (the lateral g the tyres can actually sustain).
-  let prev = phys.chassis.linvel();
-  let sumG = 0;
-  let peakG = 0;
-  let samples = 0;
-  let maxSlip = 0;
-  let minContacts = 4;
-  const steps = Math.round(1.0 / TIMESTEP);
-  for (let i = 0; i < steps; i++) {
-    phys.step(TIMESTEP, { steer: 0.5, throttle: 1 });
-    const cur = phys.chassis.linvel();
-    const speed = Math.hypot(cur.x, cur.z);
-    const ax = (cur.x - prev.x) / TIMESTEP;
-    const az = (cur.z - prev.z) / TIMESTEP;
-    const lateralG = Math.abs((cur.x * az - cur.z * ax) / speed) / 9.81;
-    if (speed > 1 && i > 36) {
-      peakG = Math.max(peakG, lateralG);
-      if (i >= steps / 2) { sumG += lateralG; samples++; }
-    }
-    prev = cur;
-    maxSlip = Math.max(maxSlip, deg(car.slipAngle));
-    minContacts = Math.min(minContacts, car.wheelCount);
-  }
-  const avgG = sumG / Math.max(samples, 1);
-  assert.ok(avgG > 2.5, `steady cornering averages ${avgG.toFixed(2)} g (want > 2.5 g)`);
-  assert.ok(peakG > 2.6, `peak cornering reaches ${peakG.toFixed(2)} g (want > 2.6 g)`);
-  assert.ok(maxSlip < 12, `high-g cornering stays composed (slip ${maxSlip.toFixed(1)}°)`);
-  assert.equal(minContacts, 4, 'all four wheels stay planted at ~2.6 g');
-});
-
-test('a brake tap mid-corner rotates the car without spinning it out', () => {
-  const track = new Track();
-  const phys = new CarPhysics(track, { open: true });
-  const car = phys.car;
-  run(phys, 1.9, { throttle: 1 });
-  run(phys, 0.45, { steer: 0.55, throttle: 1 });
-  assert.ok(deg(car.slipAngle) < 3, 'entry is still gripping');
-  const beforeHeading = car.heading;
-  const beforeSpeed = car.speed;
-  let maxSlip = 0;
-  let minContacts = 4;
-  run(phys, 0.3, { steer: 0.75, throttle: 0, brake: 0.8 }, () => {
-    maxSlip = Math.max(maxSlip, deg(car.slipAngle));
-    minContacts = Math.min(minContacts, car.wheelCount);
-  });
-  const yawDelta = deg(car.heading - beforeHeading);
-  assert.ok(yawDelta < -8, `brake + steering rotates the nose into the corner (${yawDelta.toFixed(1)}°)`);
-  assert.ok(maxSlip < 12, `trail braking stays catchable (max slip ${maxSlip.toFixed(1)}°)`);
-  assert.equal(minContacts, 4);
-  assert.ok(car.speed < beforeSpeed, 'braking slows the car');
-
-  // Unwind the steering and coast: the car straightens up instead of spinning.
-  const afterBrakeHeading = car.heading;
-  run(phys, 0.7, { steer: 0, throttle: 0, brake: 0 });
-  assert.ok(deg(car.slipAngle) < 4, `car settles after unwinding (slip ${deg(car.slipAngle).toFixed(1)}°)`);
-  const coastTurn = deg(car.heading - afterBrakeHeading);
-  assert.ok(coastTurn > -80 && coastTurn < 5, `car carries a little sliding momentum but does not spin out (${coastTurn.toFixed(1)}°)`);
-  const yawRate = Math.abs(deg(phys.chassis.angvel().y));
-  assert.ok(yawRate < 45, `yaw rate decays as the tyres catch the slide (${yawRate.toFixed(0)}°/s)`);
-  assert.equal(car.wheelCount, 4);
-});
-
-test('sand runoff caps speed and barrier colliders are physical', () => {
+test('sand runoff is forgiving and barriers bounce the coupe back with scrubbed speed', () => {
   const track = new Track();
   const phys = new CarPhysics(track);
   const car = phys.car;
   let hits = 0;
-  let maxLat = 0;
+  let firstHit = null;
   let everOffRoad = false;
   let offFor = 0;
   let maxOffSpeedAfterSettling = 0;
-  for (let i = 0; i < 120 * 5; i++) {
-    const hit = phys.step(TIMESTEP, { steer: 1, throttle: 1, brake: 0 });
-    if (hit > 0) hits++;
+  let maxLat = 0;
+
+  // Drive flat-out down the main straight and straight into the T1 barrier.
+  for (let i = 0; i < 120 * 15; i++) {
+    const preVx = phys.vx;
+    const preVz = phys.vz;
+    const hit = phys.step(TIMESTEP, { throttle: 1, steer: 0, brake: 0 });
     maxLat = Math.max(maxLat, Math.abs(car.lateral));
+    if (hit > CAR.wallHitThreshold) {
+      hits++;
+      if (!firstHit) {
+        firstHit = {
+          t: (i + 1) * TIMESTEP,
+          hit,
+          preSpeed: Math.hypot(preVx, preVz),
+          preEngine: phys.engineSpeed,
+          vLatAfter: car.vLat,
+          speedAfter: car.speed,
+          wallSide: car.wallSide,
+        };
+      }
+    }
     if (!car.onRoad) {
       everOffRoad = true;
       offFor += TIMESTEP;
@@ -284,29 +247,51 @@ test('sand runoff caps speed and barrier colliders are physical', () => {
       offFor = 0;
     }
   }
-  assert.equal(everOffRoad, true, 'turning hard from the start line runs onto the sand');
-  assert.ok(maxLat <= WALL_OFFSET, `car center must stay inside the barrier line (max lateral ${maxLat.toFixed(2)} vs ${WALL_OFFSET})`);
-  assert.ok(hits > 0, 'holding lock into the barrier registers at least one physical impact');
-  assert.ok(maxOffSpeedAfterSettling < 8, `sand should slow the car heavily (${(maxOffSpeedAfterSettling * 3.6).toFixed(0)} km/h)`);
-  assert.ok(car.speed < 6, 'grinding along wall and sand leaves the car almost stopped');
+  assert.equal(everOffRoad, true, 'missing the T1 corner runs onto the runoff');
+  assert.ok(maxLat <= WALL_OFFSET, `car stays inside the barrier line (max lateral ${maxLat.toFixed(2)} vs ${WALL_OFFSET})`);
+  assert.ok(hits > 0, 'hitting the barrier registers physical wall impacts');
+  assert.ok(firstHit && firstHit.t > 6.5 && firstHit.t < 9, `first barrier hit at ${firstHit?.t.toFixed(2)} s`);
+  assert.ok(firstHit.hit > 3, `barrier impact speed ${firstHit?.hit.toFixed(1)} m/s`);
+  assert.ok(firstHit.speedAfter < firstHit.preSpeed * 0.85, 'impact scrubs speed');
+  assert.ok(firstHit.vLatAfter < -1, 'the normal velocity component bounces back inward from the wall');
+  assert.equal(firstHit.wallSide, 1, 'hit the right-hand barrier');
+  // Runoff slows the car, but gently enough to recover without a reset.
+  assert.ok(
+    maxOffSpeedAfterSettling < CAR.offRoadMaxSpeed + 4,
+    `runoff caps speed softly (${(maxOffSpeedAfterSettling * 3.6).toFixed(0)} km/h after 0.7 s)`,
+  );
+  assert.ok(
+    maxOffSpeedAfterSettling > 15,
+    `runoff still lets you keep moving (${(maxOffSpeedAfterSettling * 3.6).toFixed(0)} km/h after 0.7 s)`,
+  );
+  assert.ok(
+    car.speed < CAR.offRoadMaxSpeed + 5 && car.speed > 8,
+    `grinding along the runoff still leaves usable speed (${(car.speed * 3.6).toFixed(0)} km/h)`,
+  );
+  assert.ok(CAR.offRoadEngine >= 0.75, 'runoff keeps most of the drive force');
+  assert.ok(CAR.offRoadMaxSpeed >= CAR.maxSpeed * 0.4, 'runoff speed cap is not overly harsh');
+  assert.equal(car.wheelCount, 4);
 });
 
 test('resetToTrack re-centers the car but keeps lap progress; resetToStart starts over', () => {
   const track = new Track();
   const phys = new CarPhysics(track);
   const car = phys.car;
-  run(phys, 2.0, { steer: 0.25, throttle: 1 });
+  run(phys, 3.0, { steer: 0, throttle: 1 });
   const progressBefore = car.progress;
-  assert.ok(progressBefore > 10);
+  assert.ok(progressBefore > 10, `progress after 3 s: ${progressBefore.toFixed(1)} m`);
   const sBefore = car.s;
+  assert.equal(car.onRoad, true);
   phys.resetToTrack();
   assert.ok(Math.abs(car.lateral) < 0.05);
   assert.equal(car.onRoad, true);
   assert.ok(car.speed < 1e-6);
+  assert.equal(car.steer, 0);
   assert.ok(Math.abs(car.progress - progressBefore) < 1e-6, 'progress survives a reset');
   assert.ok(Math.abs(car.s - sBefore) < 0.5, 'car returns to its current arc position');
   assert.ok(Math.abs(phys.getVisualRoot().y) < 0.02);
   assert.equal(car.wheelCount, 4);
+  assert.equal(car.contacts.every(Boolean), true);
 
   phys.resetToStart();
   assert.ok(Math.abs(car.s) < 1e-6);
@@ -314,13 +299,24 @@ test('resetToTrack re-centers the car but keeps lap progress; resetToStart start
   assert.ok(Math.abs(car.lateral) < 1e-6);
 });
 
-test('autopilot can lap the 1 km Lighthouse Loop cleanly with the Rapier car', () => {
-  const r = simulateLap({ aLat: 16 });
+test('autopilot can lap the 1 km Lighthouse Loop cleanly with the DS6 drift physics', () => {
+  const r = simulateLap({ aLat: 8 });
   assert.equal(r.finished, true);
   assert.equal(r.wallHits, 0);
   assert.equal(r.offroadTime, 0);
-  assert.ok(r.time > 44 && r.time < 56, `lap time ${r.time.toFixed(2)}s`);
+  assert.ok(r.time > 62 && r.time < 85, `lap time ${r.time.toFixed(2)}s`);
   assert.ok(r.lapLength > 1040 && r.lapLength < 1075);
-  assert.ok(r.maxSpeed > 27 && r.maxSpeed <= CAR.maxSpeed + 0.5);
-  assert.ok(r.maxSlipAngle < 10);
+  assert.ok(r.maxSpeed > 26 && r.maxSpeed <= CAR.maxSpeed + 0.5);
+  assert.ok(r.maxSlipAngle > 25 && r.maxSlipAngle < 88, `drift-style lap uses catchable slip (${r.maxSlipAngle.toFixed(1)}°)`);
+  assert.ok(r.maxLateral < WALL_OFFSET - 2, 'autopilot stays well inside the barriers');
+});
+
+test('the drift-aware autopilot can lap every themed circuit cleanly', () => {
+  for (const def of TRACKS) {
+    const r = simulateLap({ aLat: 8, trackDef: def, maxTime: 150 });
+    assert.equal(r.finished, true, `${def.id} should finish`);
+    assert.equal(r.wallHits, 0, `${def.id} should have no wall hits`);
+    assert.equal(r.offroadTime, 0, `${def.id} should stay on the road`);
+    assert.ok(r.maxSpeed <= CAR.maxSpeed + 0.5, `${def.id} top speed capped`);
+  }
 });

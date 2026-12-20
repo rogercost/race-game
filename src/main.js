@@ -8,7 +8,7 @@ import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 
 async function boot() {
-  // Rapier ships as inlined WASM (compat build); await it before building the car.
+  // Initialise the Drifting Sim 6-derived physics module before building the car.
   await initPhysics();
 
   const canvas = document.getElementById('scene');
@@ -105,6 +105,6 @@ boot().catch((err) => {
   const box = document.createElement('div');
   box.style.cssText =
     'position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:#0f2b3c;color:#fff8ec;font:16px/1.5 system-ui,sans-serif;text-align:center;z-index:99';
-  box.textContent = 'Coastal Hot-Lap could not start (WebGL2 / WebAssembly required). ' + (err?.message || '');
+  box.textContent = 'Coastal Hot-Lap could not start (WebGL2 required). ' + (err?.message || '');
   document.body.appendChild(box);
 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const SKID_Y = 0.047;
-const SKID_WIDTH = 0.22;
+const SKID_WIDTH = 0.3;
 const MAX_SKID_SEGMENTS = 900;
 
 function makePuffPool(scene, count, color, opacity = 0.92) {
@@ -24,7 +24,7 @@ function makePuffPool(scene, count, color, opacity = 0.92) {
  */
 export class Effects {
   constructor(scene) {
-    this.smoke = makePuffPool(scene, 20, '#f8f4ea', 0.9);
+    this.smoke = makePuffPool(scene, 36, '#f8f4ea', 0.9);
     this.dust = makePuffPool(scene, 26, '#ecd8a9', 0.95);
 
     // Skid marks as a ring of quads in one dynamic mesh.
@@ -185,15 +185,15 @@ export class Effects {
     const skidding = onRoad && car.slip > 2.3 && speed > 5.5;
     if (skidding) {
       for (let w = 0; w < 2; w++) {
-        const lx = w === 0 ? 0.87 : -0.87;
-        const wp = this._wheelWorld(car, lx, -1.14);
+        const lx = w === 0 ? 0.82 : -0.82;
+        const wp = this._wheelWorld(car, lx, -1.2);
         this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, rightX, rightZ);
       }
       this.smokeTimer -= dt;
       if (this.smokeTimer <= 0) {
         this.smokeTimer = 0.045;
-        const lx = this.wheelIndex++ % 2 === 0 ? 0.87 : -0.87;
-        const wp = this._wheelWorld(car, lx, -1.22);
+        const lx = this.wheelIndex++ % 2 === 0 ? 0.82 : -0.82;
+        const wp = this._wheelWorld(car, lx, -1.26);
         const strength = Math.min(1, (car.slip - 2.0) / 5.5);
         this._spawn(
           this.smoke,
@@ -219,8 +219,8 @@ export class Effects {
       this.dustTimer -= dt;
       if (this.dustTimer <= 0) {
         this.dustTimer = 0.035;
-        const lx = this.wheelIndex++ % 2 === 0 ? 0.87 : -0.87;
-        const wp = this._wheelWorld(car, lx, -1.25);
+        const lx = this.wheelIndex++ % 2 === 0 ? 0.82 : -0.82;
+        const wp = this._wheelWorld(car, lx, -1.28);
         const pace = Math.min(1, speed / 14);
         this._spawn(
           this.dust,

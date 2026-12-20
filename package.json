@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "A sunny, low-poly top-down time trial: one roadster, one cliffside circuit, one perfect lap.",
+  "description": "A sunny, low-poly top-down drift time trial: one retro wedge coupe, eight themed circuits, Scratch Drifting Sim 6-style physics.",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -11,7 +11,6 @@
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

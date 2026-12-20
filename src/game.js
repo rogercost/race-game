@@ -818,7 +818,7 @@ export class Game {
   }
 
   _updateFinished(dt) {
-    // Let the roadster roll to a gentle stop behind the results card.
+    // Let the drift coupe roll to a gentle stop behind the results card.
     this.physAcc += dt;
     let steps = 0;
     while (this.physAcc >= FIXED_DT && steps < MAX_STEPS) {
@@ -840,11 +840,16 @@ export class Game {
   syncCarVisual(_dt) {
     const car = this.car;
     const root = this.roadster.root;
-    // Rapier supplies the full chassis pose (including suspension roll/pitch/dive)
-    // and per-wheel suspension travel, steering angle and spin.
+    // Yaw + position come from the Drifting Sim 6-derived physics state; body
+    // lean/dive and wheel travel are cosmetic suspension read-outs, so the
+    // wheels stay planted while the coupe rolls and pitches over them.
     const vr = this.physics.getVisualRoot();
     root.position.set(vr.x, vr.y + ROAD_Y, vr.z);
     root.quaternion.set(car.qx, car.qy, car.qz, car.qw);
+    if (this.roadster.body) {
+      this.roadster.body.rotation.x = car.bodyPitch || 0;
+      this.roadster.body.rotation.z = car.bodyRoll || 0;
+    }
     for (let i = 0; i < this.roadster.wheels.length; i++) {
       const w = this.roadster.wheels[i];
       w.pivot.position.y = car.avgSusp + CAR.wheelRadius - car.susp[i];

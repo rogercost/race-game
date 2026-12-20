@@ -14,28 +14,42 @@ async page => {
     g.update = (dt) => { if (!window.__manual) g.__origUpdate(dt); };
     window.__wrap = (a) => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
     window.__step = (seconds, dt = 0.02) => { const n = Math.round(seconds / dt); for (let i = 0; i < n; i++) g.__origUpdate(dt); };
-    window.__autopilot = (aLat = 9.5) => {
+    window.__autopilot = (aLat = 8) => {
       g.input.getControls = () => {
-        const car = g.car, track = g.track;
+        const car = g.car, track = g.track, p = g.physics.cfg;
         if (g.state !== 'racing') return { steer: 0, throttle: 0, brake: 0 };
+        const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+        const wrap = window.__wrap;
         const speed = car.speed;
-        const ld = Math.max(8, Math.min(26, 6 + speed * 0.46));
-        const target = track.poseAt(car.s + ld, 0);
-        const dx = target.x - car.x, dz = target.z - car.z;
-        const alpha = window.__wrap(Math.atan2(dx, dz) - car.heading);
-        const steer = Math.max(-1, Math.min(1, -alpha * 2.4));
-        const horizon = 8 + (speed * speed) / (2 * 7.0);
+        const genSpeed = Math.hypot(car.vx, car.vz);
+        let steer = 0;
+        if (genSpeed > 0.8) {
+          const ld = clamp(8 + speed * 0.5, 5, 26);
+          const target = track.poseAt(car.s + ld, 0);
+          const dirT = Math.atan2(target.x - car.x, target.z - car.z);
+          const velDir = Math.atan2(car.vx, car.vz);
+          const alphaV = wrap(dirT - velDir);
+          const wdesV = clamp(alphaV * 4, -3, 3);
+          const sinSlip = (-wdesV * genSpeed) / (p.gripDecay * Math.max(Math.abs(car.engineSpeed), 1));
+          const delta = Math.asin(clamp(sinSlip, -Math.sin(0.85), Math.sin(0.85)));
+          const headingTarget = dirT - delta;
+          const omegaHDes = wdesV + 10 * wrap(headingTarget - car.heading);
+          const sAlign = car.engineSpeed > 0 ? p.angularDecay * p.turnResist * genSpeed * wrap(velDir - car.heading) : 0;
+          const sTotal = p.angularDecay * omegaHDes + 10 * (omegaHDes - car.omega);
+          if (genSpeed > p.steerMinSpeed) steer = clamp(-(sTotal - sAlign) / (p.turnSpeed * Math.sqrt(genSpeed)), -1, 1);
+        }
+        const horizon = 6 + (speed * speed) / 8;
         let maxKappa = 0;
         for (let d = 2; d <= horizon; d += 2) {
           const i0 = Math.floor((car.s + d) / track.ds) % track.count;
           const i1 = (i0 + 2) % track.count;
-          const k = Math.abs(window.__wrap(track.samples[i1].heading - track.samples[i0].heading)) / (2 * track.ds);
+          const k = Math.abs(wrap(track.samples[i1].heading - track.samples[i0].heading)) / (2 * track.ds);
           if (k > maxKappa) maxKappa = k;
         }
         const vTarget = maxKappa > 1e-4 ? Math.sqrt(aLat / maxKappa) : 99;
         let throttle = 0, brake = 0;
-        if (speed > vTarget + 0.5) brake = Math.max(0.25, Math.min(1, (speed - vTarget) / 3.5));
-        else if (speed < vTarget - 0.15) throttle = 1;
+        if (speed > vTarget + 0.3) brake = Math.max(0.15, Math.min(1, (speed - vTarget) / 2.2));
+        else if (speed < vTarget - 0.2) throttle = 1;
         else throttle = 0.3;
         return { steer, throttle, brake };
       };
@@ -52,7 +66,7 @@ async page => {
   });
 
   await page.click('#btn-start');
-  await page.evaluate(() => { window.__step(3.3); window.__autopilot(9.5); window.__step(1.9); });
+  await page.evaluate(() => { window.__step(3.3); window.__autopilot(8); window.__step(1.9); });
   log.push({ launch: await page.evaluate(() => window.__carInfo()) });
   await snap('rp-launch');
 

@@ -1,37 +1,65 @@
-// Dev tool: drive a full lap with a pure-pursuit autopilot using the real
-// Rapier car physics to validate the circuit, handling and approximate lap time.
-// Usage: node tools/sim-lap.mjs [aLat=9.5] [verbose] [trackId]
+// Dev tool: drive a full lap with a drift-aware autopilot using the real
+// Scratch Drifting Sim 6-derived car physics to validate the circuit, handling
+// and approximate lap time.
+//
+// The controller uses the same model as the car: it asks for a path-curvature
+// yaw rate, computes the slip angle needed to generate that cornering force with
+// the DS6 grip model, then applies inverse yaw dynamics to pick the steering.
+// Usage: node tools/sim-lap.mjs [aLat=8] [verbose] [trackId]
 import { initPhysics, CarPhysics, TIMESTEP } from '../src/physics.js';
 import { Track, clamp, wrapAngle } from '../src/track.js';
 
 await initPhysics();
 
-export function simulateLap({ aLat = 9.5, verbose = false, maxTime = 180, trackDef = null } = {}) {
+export function simulateLap({ aLat = 8, verbose = false, maxTime = 180, trackDef = null } = {}) {
   const track = new Track(trackDef);
   const phys = new CarPhysics(track);
   const car = phys.car;
+  const p = phys.cfg;
   const L = track.length;
   let t = 0;
   let wallHits = 0;
   let maxSpeed = 0;
   let maxSlipAngle = 0;
   let maxSlip = 0;
+  let maxLateral = 0;
   let offroadTime = 0;
   let minSpeed = Infinity;
   let lastLog = -1;
+  let lastHitLog = -9;
 
   while (t < maxTime && car.progress < L) {
     const speed = car.speed;
-    // Pure-pursuit steering toward a point ahead on the centerline.
-    const ld = clamp(6 + speed * 0.46, 8, 26);
+    const genSpeed = Math.hypot(car.vx, car.vz);
+
+    // Drift-aware pure-pursuit controller (outputs an analogue steering value).
+    const ld = clamp(8 + speed * 0.5, 5, 26);
     const target = track.poseAt(car.s + ld, 0);
     const dx = target.x - car.x;
     const dz = target.z - car.z;
-    const alpha = wrapAngle(Math.atan2(dx, dz) - car.heading);
-    const steer = clamp(-alpha * 2.4, -1, 1);
+    const dirT = Math.atan2(dx, dz);
 
-    // Curvature-based target speed over the braking horizon.
-    const horizon = 8 + (speed * speed) / (2 * 7.0);
+    let steer = 0;
+    if (genSpeed > 0.8) {
+      const velDir = Math.atan2(car.vx, car.vz);
+      const alphaV = wrapAngle(dirT - velDir);
+      const wdesV = clamp(alphaV * 4, -3, 3); // desired yaw rate of the velocity vector
+      // Steady DS6 cornering: gripDecay * engineSpeed * sin(slip) = |yawRate| * speed.
+      const sinSlip = (-wdesV * genSpeed) / (p.gripDecay * Math.max(Math.abs(car.engineSpeed), 1));
+      const delta = Math.asin(clamp(sinSlip, -Math.sin(0.85), Math.sin(0.85)));
+      const headingTarget = dirT - delta;
+      const omegaHDes = wdesV + 10 * wrapAngle(headingTarget - car.heading);
+      const sAlign = car.engineSpeed > 0
+        ? p.angularDecay * p.turnResist * genSpeed * wrapAngle(velDir - car.heading)
+        : 0;
+      const sTotal = p.angularDecay * omegaHDes + 10 * (omegaHDes - car.omega);
+      if (genSpeed > p.steerMinSpeed) {
+        steer = clamp(-(sTotal - sAlign) / (p.turnSpeed * Math.sqrt(genSpeed)), -1, 1);
+      }
+    }
+
+    // Curvature-based speed target over the braking horizon.
+    const horizon = 6 + (speed * speed) / 8;
     let maxKappa = 0;
     for (let d = 2; d <= horizon; d += 2) {
       const i0 = Math.floor((car.s + d) / track.ds) % track.count;
@@ -42,20 +70,24 @@ export function simulateLap({ aLat = 9.5, verbose = false, maxTime = 180, trackD
     const vTarget = maxKappa > 1e-4 ? Math.sqrt(aLat / maxKappa) : 99;
     let throttle = 0;
     let brake = 0;
-    if (speed > vTarget + 0.5) brake = clamp((speed - vTarget) / 3.5, 0.25, 1);
-    else if (speed < vTarget - 0.15) throttle = 1;
+    if (speed > vTarget + 0.3) brake = clamp((speed - vTarget) / 2.2, 0.15, 1);
+    else if (speed < vTarget - 0.2) throttle = 1;
     else throttle = 0.3;
 
     const hit = phys.step(TIMESTEP, { steer, throttle, brake });
-    if (hit > 0) {
+    if (hit > p.wallHitThreshold) {
       wallHits++;
-      if (verbose) console.log(`  wall hit t=${t.toFixed(2)} s=${car.s.toFixed(1)} v=${hit.toFixed(1)} lat=${car.lateral.toFixed(1)}`);
+      if (verbose && t - lastHitLog > 0.5) {
+        lastHitLog = t;
+        console.log(`  wall hit t=${t.toFixed(2)} s=${car.s.toFixed(1)} v=${hit.toFixed(1)} lat=${car.lateral.toFixed(1)}`);
+      }
     }
     if (!car.onRoad) offroadTime += TIMESTEP;
     maxSpeed = Math.max(maxSpeed, car.speed);
     if (t > 1) minSpeed = Math.min(minSpeed, car.speed);
     maxSlipAngle = Math.max(maxSlipAngle, car.slipAngle);
     maxSlip = Math.max(maxSlip, car.slip);
+    maxLateral = Math.max(maxLateral, Math.abs(car.lateral));
     if (verbose && Math.floor(t / 5) !== lastLog) {
       lastLog = Math.floor(t / 5);
       console.log(`  t=${t.toFixed(1)}s s=${car.s.toFixed(0)} v=${(car.speed * 3.6).toFixed(0)}km/h lat=${car.lateral.toFixed(1)} slip=${(car.slipAngle * 57.3).toFixed(0)}°`);
@@ -71,13 +103,14 @@ export function simulateLap({ aLat = 9.5, verbose = false, maxTime = 180, trackD
     minSpeed,
     maxSlipAngle: maxSlipAngle * 57.3,
     maxSlip,
+    maxLateral,
     wallHits,
     offroadTime,
   };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const aLat = Number(process.argv[2] ?? 9.5);
+  const aLat = Number(process.argv[2] ?? 8);
   const verbose = process.argv[3] === 'verbose';
   const trackId = process.argv[4] || (process.argv[3] && process.argv[3] !== 'verbose' ? process.argv[3] : null);
   let trackDef = null;

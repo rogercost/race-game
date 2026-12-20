@@ -30,11 +30,24 @@ async page => {
       const car = g.car;
       if (!car || g.state !== 'racing') return origGet();
       const track = g.track;
-      const ld = clamp(6 + car.speed * 0.46, 8, 26);
-      const target = track.poseAt(car.s + ld, 0);
-      const alpha = wrap(Math.atan2(target.x - car.x, target.z - car.z) - car.heading);
-      const steer = clamp(-alpha * 2.4, -1, 1);
-      const horizon = 8 + (car.speed * car.speed) / (2 * 7.0);
+      const p = g.physics.cfg;
+      const speed = car.speed;
+      const genSpeed = Math.hypot(car.vx, car.vz);
+      let steer = 0;
+      if (genSpeed > 0.8) {
+        const ld = clamp(8 + speed * 0.5, 5, 26);
+        const target = track.poseAt(car.s + ld, 0);
+        const dirT = Math.atan2(target.x - car.x, target.z - car.z);
+        const velDir = Math.atan2(car.vx, car.vz);
+        const wdesV = clamp(wrap(dirT - velDir) * 4, -3, 3);
+        const sinSlip = (-wdesV * genSpeed) / (p.gripDecay * Math.max(Math.abs(car.engineSpeed), 1));
+        const delta = Math.asin(clamp(sinSlip, -Math.sin(0.85), Math.sin(0.85)));
+        const omegaHDes = wdesV + 10 * wrap(dirT - delta - car.heading);
+        const sAlign = car.engineSpeed > 0 ? p.angularDecay * p.turnResist * genSpeed * wrap(velDir - car.heading) : 0;
+        const sTotal = p.angularDecay * omegaHDes + 10 * (omegaHDes - car.omega);
+        if (genSpeed > p.steerMinSpeed) steer = clamp(-(sTotal - sAlign) / (p.turnSpeed * Math.sqrt(genSpeed)), -1, 1);
+      }
+      const horizon = 6 + (speed * speed) / 8;
       let maxKappa = 0;
       for (let d = 2; d <= horizon; d += 2) {
         const i0 = Math.floor((car.s + d) / track.ds) % track.count;
@@ -45,8 +58,8 @@ async page => {
       const vTarget = maxKappa > 1e-4 ? Math.sqrt(12 / maxKappa) : 99;
       let throttle = 0;
       let brake = 0;
-      if (car.speed > vTarget + 0.5) brake = clamp((car.speed - vTarget) / 3.5, 0.25, 1);
-      else if (car.speed < vTarget - 0.15) throttle = 1;
+      if (speed > vTarget + 0.3) brake = clamp((speed - vTarget) / 2.2, 0.15, 1);
+      else if (speed < vTarget - 0.2) throttle = 1;
       else throttle = 0.3;
       return { steer, throttle, brake };
     };

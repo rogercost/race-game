@@ -1,6 +1,8 @@
 // Procedural WebAudio: engine, tyres, sand, wind, ocean ambience, UI/world SFX
 // and a generated chill synth / lo-fi music loop. No audio files.
 
+import { CAR } from './physics.js';
+
 const STEP_DUR = 60 / 76 / 2; // 8th note at 76 BPM
 const SWING = 0.052;
 const STEPS_PER_BAR = 8;
@@ -458,7 +460,7 @@ export class AudioEngine {
     let windTarget = 0;
 
     if (car) {
-      const speedN = clamp(car.speed / 38, 0, 1);
+      const speedN = clamp(car.speed / CAR.maxSpeed, 0, 1);
       const throttle = car.throttle || 0;
       engFreq = 54 + speedN * 148 + throttle * 9;
       engFilterFreq = 330 + speedN * 1500 + throttle * 170;
