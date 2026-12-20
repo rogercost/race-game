@@ -7,8 +7,8 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#8fd3ec" />
-    <meta name="description" content="Coastal Hot-Lap — a sunny, low-poly top-down time trial. One low-poly retro wedge coupe, eight themed circuits, per-track ghosts and leaderboards." />
-    <title>Coastal Hot-Lap</title>
+    <meta name="description" content="PolyDrift — a sunny, low-poly top-down time trial. One low-poly retro wedge coupe, eight themed circuits, per-track ghosts and leaderboards." />
+    <title>PolyDrift</title>
     <link rel="preload" href="/fonts/bungee-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/chakra-petch-700.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/share-tech-mono-400.woff2" as="font" type="font/woff2" crossorigin />
@@ -19,7 +19,7 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="scene" aria-label="Coastal Hot-Lap 3D scene"></canvas>
+      <canvas id="scene" aria-label="PolyDrift 3D scene"></canvas>
 
       <!-- ============================== HUD ============================== -->
       <div id="hud" class="is-hidden">
@@ -115,36 +115,45 @@
 
       <!-- ============================= SCREENS =========================== -->
       <div id="screens">
-        <!-- Start screen -->
-        <section id="screen-menu" class="screen" aria-label="Start screen">
-          <div class="menu-layout">
-            <div class="card-wrap menu-card-wrap">
-            <div class="card menu-card">
-              <div class="eyebrow"><span class="eyebrow-sun" aria-hidden="true"></span> SUNNY COAST TIME TRIAL · 8 CIRCUITS</div>
-              <h1 class="title">Coastal<br /> <span class="title-accent">Hot-Lap</span></h1>
-              <p class="tagline">One low-poly retro coupe. Eight themed circuits. Pick a track, drift the line, set a time, top the leaderboard.</p>
+        <!-- Home -->
+        <section id="screen-menu" class="screen screen-home" aria-label="Main menu">
+          <div class="home-layout">
+            <h1 class="home-title">Poly<span class="title-accent">Drift</span></h1>
+            <div class="home-actions">
+              <button id="btn-play" class="btn btn-primary btn-large" type="button">
+                Play <span class="btn-arrow" aria-hidden="true">→</span>
+              </button>
+              <button id="btn-settings" class="btn btn-secondary btn-large" type="button">Settings</button>
+            </div>
+          </div>
+        </section>
 
-              <div class="track-section">
-                <div class="section-head">
-                  <span class="section-label">CHOOSE YOUR CIRCUIT</span>
-                  <span id="track-count" class="section-note">8 tracks</span>
-                </div>
-                <div id="track-grid" class="track-grid" role="group" aria-label="Choose a track"></div>
-                <div class="track-info">
-                  <div class="track-info-main">
-                    <div id="track-theme-label" class="track-theme-label">Original · Coastal</div>
-                    <div id="track-name" class="track-name">Lighthouse Loop</div>
-                    <div id="track-blurb" class="track-blurb"></div>
-                  </div>
+        <!-- Track select -->
+        <section id="screen-tracks" class="screen screen-tracks is-hidden" aria-label="Choose a track">
+          <div class="tracks-layout">
+            <div class="tracks-preview">
+              <div class="track-info card">
+                <h2 id="track-name" class="track-name">Lighthouse Loop</h2>
+                <p id="track-blurb" class="track-blurb"></p>
+                <div class="track-meta-row">
                   <div id="track-stats" class="track-stats"></div>
+                  <div id="menu-best" class="best-strip is-empty"></div>
                 </div>
               </div>
+            </div>
 
-              <div id="menu-best" class="best-strip is-empty"></div>
+            <aside class="tracks-panel card">
+              <div class="wizard-head">
+                <button id="btn-tracks-back" class="icon-btn back-btn" type="button" title="Back" aria-label="Back">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <h2 class="wizard-title">Choose Track</h2>
+              </div>
+
+              <div id="track-grid" class="track-grid" role="group" aria-label="Choose a track"></div>
 
               <div class="menu-social">
                 <div class="name-panel">
-                  <label class="field-label" for="player-name">DRIVER NAME</label>
                   <input
                     id="player-name"
                     class="name-input"
@@ -153,48 +162,16 @@
                     autocomplete="off"
                     autocapitalize="words"
                     spellcheck="false"
-                    placeholder="Enter your name"
-                    aria-label="Driver name for the leaderboard"
+                    placeholder="your name"
+                    aria-label="Your name"
                   />
-                  <div class="field-note">Your times are saved to each track's leaderboard under this name.</div>
                 </div>
                 <div class="leaderboard-panel">
                   <div class="leaderboard-head">
-                    <span>LEADERBOARD</span>
+                    <span>Leaderboard</span>
                     <span id="leaderboard-track-name" class="leaderboard-track">Lighthouse Loop</span>
                   </div>
                   <ol id="menu-leaderboard" class="leaderboard-list"></ol>
-                </div>
-              </div>
-
-              <div class="controls-grid" aria-label="Controls">
-                <div class="control-row">
-                  <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
-                  <span class="control-desc">or arrow keys — drive</span>
-                </div>
-                <div class="control-row">
-                  <span class="keys"><kbd>R</kbd></span>
-                  <span class="control-desc">reset to the track</span>
-                </div>
-                <div class="control-row">
-                  <span class="keys"><kbd>Esc</kbd><kbd>M</kbd></span>
-                  <span class="control-desc">pause · mute</span>
-                </div>
-              </div>
-
-              <div class="touch-prompt">
-                <div class="touch-prompt-head">
-                  <span class="touch-emoji" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg>
-                  </span>
-                  <div>
-                    <div class="prompt-label">On-screen touch controls?</div>
-                    <div id="device-note" class="prompt-note">Touch device detected — on-screen buttons are recommended.</div>
-                  </div>
-                </div>
-                <div class="segmented" role="group" aria-label="Show on-screen touch controls">
-                  <button id="touch-yes" type="button" class="seg-btn" aria-pressed="false">Yes, show buttons</button>
-                  <button id="touch-no" type="button" class="seg-btn" aria-pressed="false">No, keyboard only</button>
                 </div>
               </div>
 
@@ -203,8 +180,41 @@
                   Start Race <span class="btn-arrow" aria-hidden="true">→</span>
                 </button>
               </div>
-              <div class="menu-foot">3 · 2 · 1 · GO &nbsp;—&nbsp; 1 timed lap &nbsp;—&nbsp; race your ghost &amp; climb the board</div>
-            </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Settings -->
+        <section id="screen-settings" class="screen screen-settings is-hidden" aria-label="Settings">
+          <div class="card-wrap settings-card-wrap">
+            <div class="card settings-card">
+              <div class="wizard-head">
+                <button id="btn-settings-back" class="icon-btn back-btn" type="button" title="Back" aria-label="Back">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <h2 class="wizard-title">Settings</h2>
+              </div>
+
+              <div class="settings-list">
+                <div class="settings-row">
+                  <label class="settings-label" for="sfx-volume">SFX volume</label>
+                  <input id="sfx-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="80" />
+                  <output id="sfx-volume-value" class="settings-value" for="sfx-volume">80%</output>
+                </div>
+                <div class="settings-row">
+                  <label class="settings-label" for="music-volume">Music volume</label>
+                  <input id="music-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="80" />
+                  <output id="music-volume-value" class="settings-value" for="music-volume">80%</output>
+                </div>
+                <div class="settings-block">
+                  <span class="settings-label">Touch controls</span>
+                  <div class="segmented" role="group" aria-label="Touch controls">
+                    <button id="touch-auto" class="seg-btn" type="button" data-touch-mode="auto" aria-pressed="true">Auto</button>
+                    <button id="touch-on" class="seg-btn" type="button" data-touch-mode="on" aria-pressed="false">On</button>
+                    <button id="touch-off" class="seg-btn" type="button" data-touch-mode="off" aria-pressed="false">Off</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -213,9 +223,7 @@
         <section id="screen-pause" class="screen is-hidden" aria-label="Paused">
           <div class="card-wrap small-card-wrap">
           <div class="card small-card">
-            <div class="eyebrow">TAKE A BREATH</div>
             <h2 class="card-title">Paused</h2>
-            <p class="card-sub">Your lap timer is frozen. The lighthouse will wait.</p>
             <div class="stack">
               <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
               <button id="btn-restart-pause" class="btn btn-secondary" type="button">Restart Run</button>

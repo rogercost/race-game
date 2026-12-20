@@ -62,8 +62,8 @@ export const CAR = Object.freeze({
   turnSpeed: TURN_SPEED, // ≈ 3.609 rad/s² per sqrt(m/s) of steering torque
   turnResist: TURN_RESIST, // ≈ 0.1158 steady self-align rate per (m/s · rad slip)
   steerMinSpeed: (DS6.minSteerVelocity * DS6_FPS) / PIXELS_PER_METRE, // ≈ 0.70 m/s
-  reverseAccelFactor: 2, // pressing down while moving forward brakes at 2× engine ramp
-  brakeFromReverseFactor: 2, // pressing up while rolling backwards brakes at 2× engine ramp
+  reverseAccelFactor: 4, // pressing down while moving forward brakes at 4× engine ramp (2× stronger than DS6)
+  brakeFromReverseFactor: 4, // pressing up while rolling backwards brakes at 4× engine ramp
   yawInertiaFactor: 1,
   alignFactor: 1,
   pixelScale: PIXELS_PER_METRE,

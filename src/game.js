@@ -28,10 +28,14 @@ const TRACK_KEY = 'coastal-hotlap-track';
 const ZERO_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0 });
 
 const $ = (id) => document.getElementById(id);
-const PRIMARY_BUTTONS = { menu: 'btn-start', pause: 'btn-resume', results: 'btn-again' };
-function focusMapFor(name) {
-  return PRIMARY_BUTTONS[name] || null;
-}
+const SCREEN_IDS = ['screen-menu', 'screen-tracks', 'screen-settings', 'screen-pause', 'screen-results'];
+const PRIMARY_BUTTONS = {
+  menu: 'btn-play',
+  tracks: 'btn-start',
+  settings: 'btn-settings-back',
+  pause: 'btn-resume',
+  results: 'btn-again',
+};
 
 export class Game {
   constructor(ctx) {
@@ -40,6 +44,7 @@ export class Game {
     this.threeCamera = rawCamera;
     this.cameraCtrl = null;
     this.state = 'menu';
+    this.activeScreen = 'menu';
     this.worldTime = 0;
     this.elapsed = 0;
     this.countdownT = 0;
@@ -80,11 +85,14 @@ export class Game {
     })();
     let storedTouch = null;
     try { storedTouch = localStorage.getItem(TOUCH_KEY); } catch { /* ignore */ }
-    this.touchChoice = storedTouch === null ? this.detectedTouch : storedTouch === '1';
+    // 'auto' follows device detection; 'on' / 'off' are explicit overrides.
+    this.touchMode = storedTouch === '1' ? 'on' : storedTouch === '0' ? 'off' : 'auto';
+    this.touchChoice = this.touchMode === 'auto' ? this.detectedTouch : this.touchMode === 'on';
 
     this._buildTrackPicker();
     this._bindUi();
     this._applyTouchUi();
+    this._applySettingsUi();
     this._applyMuteUi();
     this._refreshMenu();
     this.syncCarVisual(0.016);
@@ -136,6 +144,7 @@ export class Game {
     }
     this.save = loadSave(def.id);
     this._applyTheme(def);
+    if (this.effects) this.effects.setTrack(def);
   }
 
   _applyTheme(def) {
@@ -217,10 +226,7 @@ export class Game {
       const nameEl = document.createElement('span');
       nameEl.className = 'track-tile-name';
       nameEl.textContent = def.shortLabel || def.name;
-      const subEl = document.createElement('span');
-      subEl.className = 'track-tile-sub';
-      subEl.textContent = def.themeLabel || '';
-      labels.append(nameEl, subEl);
+      labels.append(nameEl);
 
       const bestEl = document.createElement('span');
       bestEl.className = 'track-tile-best';
@@ -235,13 +241,33 @@ export class Game {
       grid.appendChild(btn);
       this._trackTiles.set(def.id, { btn, best: bestEl });
     }
-    const count = $('track-count');
-    if (count) count.textContent = `${TRACKS.length} tracks`;
   }
 
   _bindUi() {
     // Initialise audio on the very first user gesture (browser autoplay rules).
     window.addEventListener('pointerdown', () => this.audio.init(), { once: true, capture: true });
+
+    // Wizard home: Play / Settings.
+    $('btn-play').addEventListener('click', () => {
+      this.audio.init();
+      this.audio.uiClick();
+      this.showScreen('tracks');
+      this._refreshMenu();
+    });
+    $('btn-settings').addEventListener('click', () => {
+      this.audio.init();
+      this.audio.uiClick();
+      this._applySettingsUi();
+      this.showScreen('settings');
+    });
+    $('btn-tracks-back').addEventListener('click', () => {
+      this.audio.uiClick();
+      this.showScreen('menu');
+    });
+    $('btn-settings-back').addEventListener('click', () => {
+      this.audio.uiClick();
+      this.showScreen('menu');
+    });
 
     $('btn-start').addEventListener('click', () => {
       this.audio.init();
@@ -267,16 +293,26 @@ export class Game {
       });
     }
 
-    // Touch prompt on the start screen
-    for (const [id, choice] of [['touch-yes', true], ['touch-no', false]]) {
-      $(id).addEventListener('click', (e) => {
-        this.audio.init();
-        this.audio.uiClick();
-        this.setTouchChoice(choice, true);
-        // For pointer clicks, return focus to Start so Enter/Space starts the race.
-        if (e.detail > 0) $('btn-start').focus({ preventScroll: true });
+    // Volume sliders in Settings.
+    for (const [id, key] of [['sfx-volume', 'sfx'], ['music-volume', 'music']]) {
+      const slider = $(id);
+      if (!slider) continue;
+      slider.addEventListener('input', (e) => {
+        const v = Number(e.target.value) / 100;
+        if (key === 'sfx') this.audio.setSfxVolume(v);
+        else this.audio.setMusicVolume(v);
+        this._applySettingsUi();
       });
     }
+
+    // Touch controls mode in Settings (auto / on / off).
+    document.querySelectorAll('[data-touch-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.init();
+        this.audio.uiClick();
+        this.setTouchMode(btn.dataset.touchMode, true);
+      });
+    });
 
     $('btn-reset').addEventListener('click', () => {
       if (this.state === 'racing') this.resetToTrack();
@@ -302,6 +338,9 @@ export class Game {
         } else if (this.state === 'paused') {
           e.preventDefault();
           this.resume();
+        } else if (this.state === 'menu' && (this.activeScreen === 'tracks' || this.activeScreen === 'settings')) {
+          e.preventDefault();
+          this.showScreen('menu');
         }
         return;
       }
@@ -322,7 +361,14 @@ export class Game {
       if (e.code === 'Enter' || e.code === 'NumpadEnter') {
         // Buttons handle Enter natively when focused; this is the fallback path.
         if (tag === 'BUTTON') return;
-        if (this.state === 'menu' || this.state === 'finished') {
+        if (this.state === 'menu' && this.activeScreen === 'menu') {
+          e.preventDefault();
+          this.showScreen('tracks');
+          this._refreshMenu();
+        } else if (this.state === 'menu' && this.activeScreen === 'tracks') {
+          e.preventDefault();
+          this.startRun();
+        } else if (this.state === 'finished') {
           e.preventDefault();
           this.startRun();
         } else if (this.state === 'paused') {
@@ -340,27 +386,41 @@ export class Game {
   }
 
   _applyTouchUi() {
+    this.touchChoice = this.touchMode === 'auto' ? this.detectedTouch : this.touchMode === 'on';
     document.body.classList.toggle('touch-on', this.touchChoice);
-    for (const [id, value] of [['touch-yes', true], ['touch-no', false]]) {
-      const el = $(id);
-      const selected = this.touchChoice === value;
-      el.classList.toggle('is-selected', selected);
-      el.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  }
+
+  _applySettingsUi() {
+    const sfxPct = Math.round(clamp(Number(this.audio?.sfxVolume ?? 0.8), 0, 1) * 100);
+    const musicPct = Math.round(clamp(Number(this.audio?.musicVolume ?? 0.8), 0, 1) * 100);
+    const sfx = $('sfx-volume');
+    const music = $('music-volume');
+    if (sfx) sfx.value = String(sfxPct);
+    if (music) music.value = String(musicPct);
+    const sfxOut = $('sfx-volume-value');
+    if (sfxOut) sfxOut.textContent = `${sfxPct}%`;
+    const musicOut = $('music-volume-value');
+    if (musicOut) musicOut.textContent = `${musicPct}%`;
+    document.querySelectorAll('[data-touch-mode]').forEach((btn) => {
+      const selected = btn.dataset.touchMode === this.touchMode;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+  }
+
+  setTouchMode(mode, persist = true) {
+    this.touchMode = mode === 'on' || mode === 'off' ? mode : 'auto';
+    if (persist) {
+      try {
+        localStorage.setItem(TOUCH_KEY, this.touchMode === 'auto' ? 'auto' : this.touchMode === 'on' ? '1' : '0');
+      } catch { /* ignore */ }
     }
-    const note = $('device-note');
-    if (this.detectedTouch) {
-      note.textContent = 'Touch device detected — on-screen buttons are recommended.';
-    } else {
-      note.textContent = 'Desktop detected — keyboard is ready. Enable buttons for a touchscreen.';
-    }
+    this._applyTouchUi();
+    this._applySettingsUi();
   }
 
   setTouchChoice(enabled, persist = true) {
-    this.touchChoice = !!enabled;
-    if (persist) {
-      try { localStorage.setItem(TOUCH_KEY, this.touchChoice ? '1' : '0'); } catch { /* ignore */ }
-    }
-    this._applyTouchUi();
+    this.setTouchMode(enabled ? 'on' : 'off', persist);
   }
 
   _applyMuteUi() {
@@ -422,8 +482,6 @@ export class Game {
       }
     }
 
-    const themeLabel = $('track-theme-label');
-    if (themeLabel) themeLabel.textContent = def.themeLabel || '';
     const nameEl = $('track-name');
     if (nameEl) nameEl.textContent = def.name;
     const blurbEl = $('track-blurb');
@@ -450,12 +508,14 @@ export class Game {
 
     const best = this.save.best;
     const strip = $('menu-best');
-    if (best) {
-      strip.innerHTML = `<span class="best-kicker">YOUR BEST LAP · ${this._escapeHtml(def.name)}</span><strong>${formatTime(best.time)}</strong><span class="ghost-chip">GHOST READY</span>`;
-      strip.classList.remove('is-empty');
-    } else {
-      strip.innerHTML = `<span class="best-kicker">NO TIME SET YET · ${this._escapeHtml(def.name)}</span><strong>Set the pace</strong>`;
-      strip.classList.add('is-empty');
+    if (strip) {
+      if (best) {
+        strip.innerHTML = `<span class="best-label">Best lap</span><strong>${formatTime(best.time)}</strong>`;
+        strip.classList.remove('is-empty');
+      } else {
+        strip.innerHTML = `<span class="best-label">Best lap</span><strong>—</strong>`;
+        strip.classList.add('is-empty');
+      }
     }
 
     const lbTitle = $('leaderboard-track-name');
@@ -520,11 +580,12 @@ export class Game {
   }
 
   showScreen(name) {
-    for (const id of ['screen-menu', 'screen-pause', 'screen-results']) {
+    for (const id of SCREEN_IDS) {
       $(id).classList.toggle('is-hidden', id !== `screen-${name}`);
     }
+    this.activeScreen = name || null;
     document.body.classList.toggle('has-overlay', !!name);
-    this._pendingFocus = name && focusMapFor(name) ? name : null;
+    this._pendingFocus = name && PRIMARY_BUTTONS[name] ? name : null;
   }
 
   _blurActive() {
@@ -540,9 +601,9 @@ export class Game {
   _applyPendingFocus() {
     const key = this._pendingFocus;
     if (!key) return;
-    const expected = { menu: 'menu', pause: 'paused', results: 'finished' }[key];
+    const expected = key === 'pause' ? 'paused' : key === 'results' ? 'finished' : 'menu';
     this._pendingFocus = null;
-    if (this.state !== expected) return;
+    if (this.state !== expected || this.activeScreen !== key) return;
     const el = $(PRIMARY_BUTTONS[key]);
     if (el && document.activeElement !== el) el.focus({ preventScroll: true });
   }
@@ -558,8 +619,8 @@ export class Game {
     this.physics.resetToStart();
     this.ghostRoadster.root.visible = false;
     this.effects.reset();
-    this.camera.snap(this.car);
     this.camera.trauma = 0;
+    this.camera.startIntro(this.car);
     this.recorder = new LapRecorder(this.car);
     if (best) {
       this.ghostPlayer = new GhostPlayer(best.samples);
@@ -735,7 +796,7 @@ export class Game {
     }
 
     this.syncCarVisual(dt);
-    this.camera.updateFollow(dt, this.car);
+    this.camera.updateIntro(dt, this.car);
     this.effects.update(dt, null);
     if (this.ghostPlayer) {
       this.ghostPos = this.ghostPlayer.sampleAt(0);

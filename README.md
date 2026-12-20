@@ -1,4 +1,4 @@
-# Coastal Hot-Lap
+# PolyDrift
 
 A sunny, low-poly top-down time trial built with **Three.js** and **Vite**, with handling ported from Scratch **Drifting Sim 6**.
 One pale-mint retro wedge coupe, **eight handcrafted themed circuits**, per-track ghosts and local leaderboards, one perfect lap.
@@ -40,17 +40,16 @@ hills, buildings, props and (on most tracks) subtle animations.
 
 ## How to play
 
-- **Choose a circuit** from the 8-tile track picker on the start screen. Each tile shows the track's
-  theme and your best time; the panel below shows length, corner count, blurb and leaderboard.
+- **Play** from the home screen opens the track chooser: the 8-track list sits on the right while the
+  large live preview of the selected circuit pans slowly on the left. **Settings** holds SFX and music
+  volume sliders plus Touch controls (Auto / On / Off, defaulting to device auto-detection).
 - **Enter a driver name** (optional, defaults to `Racer`) — your name is remembered and used for every
   leaderboard entry you set.
-- Each track has its own **top-10 leaderboard** (fastest first, persisted in `localStorage`). The menu
-  shows the selected track's leaderboard; the results screen shows the leaderboard with your new run
-  highlighted and your placement.
-- Pick **whether on-screen touch buttons should appear** on the start screen. The choice defaults to
-  what your device looks like (touch device → Yes, desktop → No), is remembered between visits, and can
-  be changed any time on the start screen.
-- Press **Start Race**. After a 3 · 2 · 1 · GO countdown, the single-lap timer starts.
+- Each track has its own **top-10 leaderboard** (fastest first, persisted in `localStorage`). The track
+  chooser shows the selected track's best time and leaderboard; the results screen shows the leaderboard
+  with your new run highlighted and your placement.
+- Press **Start Race**. The camera starts high above the scene and descends into the chase position
+  before the 3 · 2 · 1 · GO countdown finishes, then the single-lap timer starts.
 - Cross the line to see your time, comparison with your previous best on that track, top speed, your
   leaderboard rank, the track leaderboard and recent attempts.
 - Each track stores its own best lap as a translucent **ghost** that races alongside you next time,
@@ -141,10 +140,12 @@ is framed beside the menu card.
   start menu and results screen (with the current run highlighted), and recent attempts list.
 - Rotating themed minimap (whole circuit stays in view and turns so camera-forward is up, with car
   arrow, ghost dot and start/finish tick), live speedometer arc and progress pill with track name.
-- Tire smoke, skid marks, runoff plumes and dust when sliding or running wide.
+- Scaling tire smoke and black skid marks on asphalt (stronger turns leave more smoke and darker marks),
+  plus always-on off-road tire tracks tinted to the track surface (darker green on grass, darker brown
+  on sand) and dust plumes when running wide.
 - Pause menu, HUD reset, keyboard shortcuts with managed focus, responsive touch HUD for phone
   portrait and landscape, scrollable menu/leaderboard layout.
-- Procedural WebAudio: engine hum pitched to speed and throttle, tyre screech, runoff rumble, wind,
+- Procedural WebAudio: engine hum pitched to speed and throttle, tonal tyre screech, runoff rumble, wind,
   ocean ambience, countdown beeps, finish chime, barrier thud, and a generated chill synth / lo-fi
   music loop. No audio files are loaded.
 
@@ -204,7 +205,9 @@ DESIGN.md             Design brief + revision notes agreed during the interview 
 | `coastal-hotlap-leaderboards-v1` | `{ [trackId]: [{ id, name, time, date }] }` — top 10 per track |
 | `coastal-hotlap-name` | Remembered driver name |
 | `coastal-hotlap-track` | Last selected track id |
-| `coastal-hotlap-touch` | Remembered answer to “On-screen touch controls?” (`1` / `0`) |
+| `coastal-hotlap-touch` | Touch controls mode: `auto` (default), `1` (on) or `0` (off) |
+| `coastal-hotlap-sfx-volume` | SFX volume (`0`–`1`, default `0.8`) |
+| `coastal-hotlap-music-volume` | Music volume (`0`–`1`, default `0.8`) |
 | `coastal-hotlap-muted` | Mute preference (`1` / `0`) |
 
 If storage is unavailable (private mode, quota, etc.) the game falls back to in-memory state for the

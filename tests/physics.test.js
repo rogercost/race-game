@@ -73,7 +73,7 @@ test('engine scalar accelerates, coasts and tops out at the fast DS6-derived spe
   assert.equal(car.wheelCount, 4);
 });
 
-test('down key brakes progressively then reverses, capped at the DS6 reverse speed', () => {
+test('down key brakes firmly then reverses, capped at the DS6 reverse speed', () => {
   const track = new Track();
   const phys = openPad(track);
   const car = phys.car;
@@ -84,7 +84,10 @@ test('down key brakes progressively then reverses, capped at the DS6 reverse spe
   run(phys, 0.6, { brake: 1 });
   assert.equal(car.wheelCount, 4);
   assert.ok(car.braking, 'brake flag is set while shedding forward speed');
-  assert.ok(car.speed < entrySpeed && car.speed > entrySpeed * 0.85, `gentle DS6 braking (${(car.speed * 3.6).toFixed(0)} km/h)`);
+  assert.ok(
+    car.speed < entrySpeed * 0.84 && car.speed > entrySpeed * 0.72,
+    `stronger braking sheds speed in 0.6 s (${(car.speed * 3.6).toFixed(0)} km/h from ${(entrySpeed * 3.6).toFixed(0)})`,
+  );
 
   // Hold down: the engine scalar crosses zero and the coupe pulls away in reverse.
   let reverseAt = null;

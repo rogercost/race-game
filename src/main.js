@@ -101,10 +101,10 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  console.error('Failed to start Coastal Hot-Lap:', err);
+  console.error('Failed to start PolyDrift:', err);
   const box = document.createElement('div');
   box.style.cssText =
     'position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:#0f2b3c;color:#fff8ec;font:16px/1.5 system-ui,sans-serif;text-align:center;z-index:99';
-  box.textContent = 'Coastal Hot-Lap could not start (WebGL2 required). ' + (err?.message || '');
+  box.textContent = 'PolyDrift could not start (WebGL2 required). ' + (err?.message || '');
   document.body.appendChild(box);
 });

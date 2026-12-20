@@ -1,4 +1,4 @@
-# Coastal Hot-Lap — Design Brief
+# PolyDrift — Design Brief
 
 A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, eight handcrafted themed circuits, per-track ghosts and local leaderboards, one perfect lap. Blocky arcade display type, angular polygonal UI panels and faceted menu backgrounds carry the low-poly look into the interface.
 
@@ -30,7 +30,7 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 
 ## Session Flow
 
-1. **Start screen:** title, **8-track picker** (tiles with theme and per-track best time), selected-track panel (name, theme, blurb, lap length, corners), saved-best strip, **driver-name field**, **per-track top-10 leaderboard**, controls, and the question *"On-screen touch controls?"* with Yes/No choices (defaults to the detected device, remembered between visits), plus Start Race. Picking a track swaps the 3D scene preview, palette, minimap and leaderboard immediately; the last chosen track is remembered.
+1. **Home → Track chooser wizard:** the simplified home screen offers **Play** and **Settings** only. Play opens the track chooser with the 8-track list on the right and a large slow-pan preview of the selected circuit on the left (track name/blurb/stats/best card, driver name, leaderboard, Start Race). Picking a track swaps the 3D preview, palette, minimap and leaderboard immediately; the last chosen track is remembered. Settings holds SFX/Music volume sliders and Touch controls Auto/On/Off (Auto device detection is the default). Starting a race begins the camera high above the scene and eases it down into the chase pose before GO.
 2. **3-2-1-GO** standing start; the single-lap timer starts at GO. The car launches with all four wheels on the ground and no scripted wheelie.
 3. **One timed lap.** Completing the full circuit ends the run.
 4. **Results screen:** lap time, previous best comparison, "New Best!" badge when applicable, driver placement note, **track leaderboard** with the new run highlighted, recent attempts list, and Race Again / Main Menu.
@@ -42,14 +42,14 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 - Best lap, ghost trace, and the six most recent attempts persist **per track** in `localStorage` (`coastal-hotlap-v2:<trackId>`; legacy original save still read as fallback).
 - **Leaderboards:** entering a driver name (remembered in `localStorage`, defaults to `Racer`) adds each finished lap to that track's sorted top-10 local leaderboard (`coastal-hotlap-leaderboards-v1`); each track has its own board, shown on the menu and results screens with times.
 - **HUD:** current time, best time, live delta, rotating themed minimap, compact speedometer, track name, pause / reset / mute controls.
-- **Pause menu** (`Esc` / `P`): resume, restart, main menu. Times and physics freeze while paused.
+- **Pause menu** (`Esc` / `P`): clean title + resume, restart, main menu. Times and physics freeze while paused.
 
 ## Controls & Audio
 
 - **Keyboard:** arrows or `WASD` (steer, gas, brake/reverse), `R` to reset onto the track, `Esc`/`P` to pause, `M` to mute.
-- **Touch (opt-in via the start prompt):** steer left/right on the left thumb, gas/brake/reverse on the right; multi-touch supported.
+- **Touch (Settings: Auto / On / Off, default Auto):** steer left/right on the left thumb, gas/brake/reverse on the right; multi-touch supported.
 - **Gamepad:** not included for the prototype.
-- **Procedural WebAudio:** engine hum pitched to speed and throttle, tyre screech on slides, sand/off-road rumble, wind and ocean ambience, countdown beeps, finish chime, collision thud, and a **chill synth / lo-fi loop** — all synthesized, no audio files. Mute toggle.
+- **Procedural WebAudio:** higher-revving engine hum pitched to speed and throttle (mixed a touch under the music by default), tonal tyre squeal (fundamental shifting ~470–800 Hz with road speed and slip, a ~2.15× harmonic and slight pitch wobble) on slides, sand/off-road rumble, wind and ocean ambience, countdown beeps, finish chime, collision thud, and a **chill synth / lo-fi loop** — all synthesized, no audio files. Separate SFX and music volume sliders plus mute toggle.
 
 ## Tech & Scope
 
@@ -72,3 +72,4 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 - **Drift coupe & DS6 physics update:** replaced the white roadster with a polygonal grey-blue widebody drift coupe (camo livery, intercooler bumper, carbon hood, roll cage, multi-spoke wheels, roundel 07, GT wing) and replaced the Rapier ray-cast vehicle with a 120 Hz SI port of Scratch Drifting Sim 6's drift model (engine scalar, grip-decayed independent velocity vector, yaw inertia/self-alignment, 2× braking/reverse, 0.2 wall bounce and travel-dot speed scrub) plus runoff and cosmetic body lean. Lap time ~70 s with the drift-aware autopilot; bundle shrank to ~1.1 MB raw.
 - **Reference redesign, top speed & forgiving runoff update:** restyled the car from the grey-blue liveried drift coupe to the clean pale-mint retro wedge coupe from the second reference (black two-tone roof and pillars, pop-up-style rectangular lamps in black housings, blank plate, black bumper openings and stripe, amber markers, dish wheels, low rear spoiler). Raised top speed 32 → 48 m/s (~115 → ~173 km/h) with engine spool 2.6 → 2.2 s for fast straights, capped reverse at ~17 m/s and widened the HUD speedometer to a 180 km/h scale. Softened runoff dramatically (engine cap 7.5 → 24 m/s, drive 55% → 80%, drag 4.5 → 1.0 m/s², grip penalty 0.8 → 0.2, excess drag 2.2 → 1.5) so off-track moments cost time instead of ending the run.
 - **Tighter coupe & handling update:** brought the car in line with the Unreal Engine side-profile reference — lower sleeker black roof, one-piece opaque black side glass / hatch sail (removed the B-pillar), thick angular black wheel-arch lips, tucked-in wheels (track 0.84 → 0.82 m), body-coloured rear bumper and cleaner flanks. Tightened the DS6 handling slightly (frame grip 0.98 → 0.975, angular friction 0.9 → 0.885): held-tap drift settles around 43° instead of 46°, hold-lock slides a little less and the Lighthouse autopilot lap settles around 72 s.
+- **Visual design pass & wizard menu update:** radically simplified home screen (Play / Settings only), removal of small-caps subtitles, clean pause card, track-chooser wizard with live slow-pan preview, camera descent intro on race start, Settings with SFX/Music sliders and Touch Auto/On/Off, intensity-scaled smoke and darker black skid marks, off-road tracks tinted to the surface, more screechy tire audio, higher-revving/quieter default engine mix, and ~2× stronger braking.

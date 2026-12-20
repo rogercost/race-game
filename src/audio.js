@@ -28,6 +28,11 @@ const KEY_PATTERNS = [
   [0, null, 2, 3, null, 2, 5, null],
 ];
 
+const SFX_VOLUME_KEY = 'coastal-hotlap-sfx-volume';
+const MUSIC_VOLUME_KEY = 'coastal-hotlap-music-volume';
+const DEFAULT_SFX_VOLUME = 0.8;
+const DEFAULT_MUSIC_VOLUME = 0.8;
+
 const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 function clamp(v, lo, hi) {
@@ -42,10 +47,25 @@ export class AudioEngine {
     try {
       this.muted = localStorage.getItem('coastal-hotlap-muted') === '1';
     } catch { /* ignore */ }
+    this.sfxVolume = this._loadVolume(SFX_VOLUME_KEY, DEFAULT_SFX_VOLUME);
+    this.musicVolume = this._loadVolume(MUSIC_VOLUME_KEY, DEFAULT_MUSIC_VOLUME);
     this.musicTimer = null;
     this.nextStep = 0;
     this.stepIndex = 0;
     this.musicLevel = 0.5;
+    this._lastMusicTarget = 0.5;
+  }
+
+  _loadVolume(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      const v = Number(raw);
+      if (!Number.isFinite(v)) return fallback;
+      return clamp(v, 0, 1);
+    } catch {
+      return fallback;
+    }
   }
 
   /** Must be called from a user gesture. Safe to call repeatedly. */
@@ -102,7 +122,7 @@ export class AudioEngine {
     this.master.connect(ctx.destination);
 
     this.sfx = ctx.createGain();
-    this.sfx.gain.value = 0.9;
+    this.sfx.gain.value = this.sfxVolume;
     this.sfx.connect(this.master);
 
     const musicFilter = ctx.createBiquadFilter();
@@ -115,7 +135,7 @@ export class AudioEngine {
     this.musicGain.connect(musicFilter).connect(this.master);
 
     // --- Ambient ocean hiss ------------------------------------------------
-    const ocean = this._noiseLoop('lowpass', 330, 0.5, 0.042, this.master);
+    const ocean = this._noiseLoop('lowpass', 330, 0.5, 0.042, this.sfx);
     const oceanLfo = ctx.createOscillator();
     oceanLfo.frequency.value = 0.11;
     const oceanLfoGain = ctx.createGain();
@@ -154,7 +174,80 @@ export class AudioEngine {
     this.engOsc2.start();
 
     // --- Tyre screech, sand rumble, wind ----------------------------------
-    this.screech = this._noiseLoop('bandpass', 1900, 2.2, 0.0, this.sfx);
+    // Buzzy skid squeal modelled on the reference clip: a dominant fundamental
+    // with a rich harmonic series (2nd/3rd/5th overtones), inharmonic partials
+    // and a rough amplitude flutter for the "rrrr" character.
+    this.screechGain = ctx.createGain();
+    this.screechGain.gain.value = 0.0;
+    this.screechGain.connect(this.sfx);
+
+    // Harmonic-rich wave (fundamental + overtones) instead of a pure tone.
+    const harmonicCount = 12;
+    const screechReal = new Float32Array(harmonicCount + 1);
+    const screechImag = new Float32Array([
+      0, 1.0, 0.8, 0.64, 0.46, 0.34, 0.25, 0.19, 0.14, 0.11, 0.085, 0.065, 0.05,
+    ]);
+    const screechWave = ctx.createPeriodicWave(screechReal, screechImag);
+
+    // Rough amplitude modulation flutters the tone between ~0.46 and ~0.98.
+    this.screechShape = ctx.createGain();
+    this.screechShape.gain.value = 0.72;
+    this.screechShape.connect(this.screechGain);
+
+    this.screechOsc = ctx.createOscillator();
+    this.screechOsc.setPeriodicWave(screechWave);
+    this.screechOsc.frequency.value = 620;
+    const screechOscGain = ctx.createGain();
+    screechOscGain.gain.value = 0.95;
+    this.screechOsc.connect(screechOscGain).connect(this.screechShape);
+
+    // Inharmonic partials fatten the 2nd/3rd harmonic clusters.
+    this.screechHarm = ctx.createOscillator();
+    this.screechHarm.type = 'triangle';
+    this.screechHarm.frequency.value = 620 * 2.15;
+    const screechHarmGain = ctx.createGain();
+    screechHarmGain.gain.value = 0.14;
+    this.screechHarm.connect(screechHarmGain).connect(this.screechShape);
+
+    this.screechHarm2 = ctx.createOscillator();
+    this.screechHarm2.type = 'sine';
+    this.screechHarm2.frequency.value = 620 * 3.05;
+    const screechHarm2Gain = ctx.createGain();
+    screechHarm2Gain.gain.value = 0.07;
+    this.screechHarm2.connect(screechHarm2Gain).connect(this.screechShape);
+
+    // Broad resonant hiss skirts around the tone (wide Q keeps it fizzy, not white).
+    this.screech = this._noiseLoop('bandpass', 310, 1.3, 0.34, this.screechGain);
+    this.screechHiss = this._noiseLoop('bandpass', 750, 1.1, 0.2, this.screechGain);
+
+    // Pitch wobble gives the squeal its wavering rubber-on-asphalt character.
+    this.screechLfo = ctx.createOscillator();
+    this.screechLfo.type = 'sine';
+    this.screechLfo.frequency.value = 13;
+    this.screechLfoGain = ctx.createGain();
+    this.screechLfoGain.gain.value = 14;
+    this.screechLfo.connect(this.screechLfoGain);
+    this.screechLfoGain.connect(this.screechOsc.frequency);
+    this.screechLfoGain.connect(this.screechHarm.frequency);
+    this.screechLfoGain.connect(this.screechHarm2.frequency);
+
+    this.screechRoughLfo = ctx.createOscillator();
+    this.screechRoughLfo.type = 'sine';
+    this.screechRoughLfo.frequency.value = 26;
+    this.screechRoughGain = ctx.createGain();
+    this.screechRoughGain.gain.value = 0.26;
+    this.screechRoughLfo.connect(this.screechRoughGain);
+    this.screechRoughGain.connect(this.screechShape.gain);
+
+    this.screechLfo.start();
+    this.screechRoughLfo.start();
+    this.screechOsc.start();
+    this.screechHarm.start();
+    this.screechHarm2.start();
+
+    // Off-road slides (grass, snow, dirt) use pure band-passed noise hiss.
+    this.offroadHiss = this._noiseLoop('bandpass', 1900, 2.2, 0.0, this.sfx);
+
     this.sand = this._noiseLoop('lowpass', 480, 0.6, 0.0, this.sfx);
     this.wind = this._noiseLoop('bandpass', 520, 0.55, 0.0, this.sfx);
 
@@ -452,51 +545,91 @@ export class AudioEngine {
 
     let musicTarget = 0.5;
     let engineTarget = 0;
-    let engFreq = 54;
+    let engFreq = 56;
     let engFilterFreq = 330;
     let screechTarget = 0;
-    let screechFreq = 1900;
+    let screechFreq = 620;
+    let screechSpeedN = 0;
+    let slipCurve = 0;
+    let offroadHissTarget = 0;
+    let offroadHissFreq = 1900;
     let sandTarget = 0;
     let windTarget = 0;
 
     if (car) {
       const speedN = clamp(car.speed / CAR.maxSpeed, 0, 1);
       const throttle = car.throttle || 0;
-      engFreq = 54 + speedN * 148 + throttle * 9;
-      engFilterFreq = 330 + speedN * 1500 + throttle * 170;
+      // Higher-revving engine note as the coupe picks up speed.
+      engFreq = 56 + speedN * 205 + throttle * 16;
+      engFilterFreq = 330 + speedN * 1900 + throttle * 220;
       if (state === 'countdown') {
-        engineTarget = 0.055;
-        musicTarget = 0.4;
+        engineTarget = 0.036;
+        musicTarget = 0.42;
       } else if (state === 'racing') {
-        engineTarget = 0.055 + 0.095 * speedN + 0.04 * throttle;
-        const slipK = clamp((car.slip - 2.0) / 6.0, 0, 1);
-        screechTarget = (car.onRoad ? 0.15 : 0.025) * slipK * clamp(car.speed / 8, 0, 1);
-        screechFreq = 1650 + slipK * 850;
+        // Default engine level sits a touch under the music bus.
+        engineTarget = 0.034 + 0.058 * speedN + 0.026 * throttle;
+        const slipK = clamp((car.slip - 1.5) / 4.2, 0, 1);
+        slipCurve = Math.pow(slipK, 0.8);
+        const speedK = clamp(car.speed / 7, 0, 1);
+        screechSpeedN = speedN;
+        screechTarget = (car.onRoad ? 0.17 : 0) * slipCurve * speedK;
+        // Pitch rises with road speed and slides further up with hard slip:
+        // ~235 Hz at crawling speed up to ~400 Hz flat-out mid-drift.
+        screechFreq = 235 + speedN * 115 + slipCurve * 50;
+        if (!car.onRoad) {
+          const hissK = clamp((car.slip - 1.8) / 5.0, 0, 1);
+          offroadHissTarget = 0.13 * hissK * clamp(car.speed / 8, 0, 1);
+          offroadHissFreq = 1700 + hissK * 800;
+        }
         sandTarget = car.onRoad ? 0 : clamp(car.speed / 14, 0, 1) * 0.16;
         windTarget = speedN * speedN * 0.085;
         musicTarget = 0.5;
       } else if (state === 'finished') {
-        engineTarget = 0.025;
-        musicTarget = 0.4;
+        engineTarget = 0.015;
+        musicTarget = 0.42;
       } else if (state === 'paused') {
-        engineTarget = 0.012;
+        engineTarget = 0.008;
         musicTarget = 0.13;
       }
     } else if (state === 'menu') {
-      musicTarget = 0.46;
+      musicTarget = 0.48;
       windTarget = 0.012;
     }
 
     const now = ctx.currentTime;
+    this._lastMusicTarget = musicTarget;
     this.engOsc1.frequency.setTargetAtTime(engFreq, now, 0.05);
     this.engOsc2.frequency.setTargetAtTime(engFreq * 0.5, now, 0.05);
     this.engFilter.frequency.setTargetAtTime(engFilterFreq, now, 0.06);
     this.engGain.gain.setTargetAtTime(engineTarget, now, 0.08);
+    this.screechGain.gain.setTargetAtTime(screechTarget, now, 0.05);
+    this.screechOsc.frequency.setTargetAtTime(screechFreq, now, 0.05);
+    this.screechHarm.frequency.setTargetAtTime(screechFreq * 2.15, now, 0.05);
+    this.screechHarm2.frequency.setTargetAtTime(screechFreq * 3.05, now, 0.05);
     this.screech.filter.frequency.setTargetAtTime(screechFreq, now, 0.05);
-    this.screech.gain.gain.setTargetAtTime(screechTarget, now, 0.05);
+    this.screechHiss.filter.frequency.setTargetAtTime(screechFreq * 2.4, now, 0.05);
+    this.screechLfo.frequency.setTargetAtTime(10 + screechSpeedN * 7 + slipCurve * 4, now, 0.1);
+    this.screechLfoGain.gain.setTargetAtTime(5 + slipCurve * 6, now, 0.1);
+    this.screechRoughLfo.frequency.setTargetAtTime(18 + screechSpeedN * 10 + slipCurve * 6, now, 0.1);
+    this.offroadHiss.filter.frequency.setTargetAtTime(offroadHissFreq, now, 0.05);
+    this.offroadHiss.gain.gain.setTargetAtTime(offroadHissTarget, now, 0.05);
     this.sand.gain.gain.setTargetAtTime(sandTarget, now, 0.08);
     this.wind.gain.gain.setTargetAtTime(windTarget, now, 0.1);
-    this.musicGain.gain.setTargetAtTime(musicTarget, now, 0.25);
+    this.musicGain.gain.setTargetAtTime(musicTarget * this.musicVolume, now, 0.25);
+  }
+
+  setSfxVolume(volume) {
+    this.sfxVolume = clamp(Number(volume) || 0, 0, 1);
+    try { localStorage.setItem(SFX_VOLUME_KEY, String(this.sfxVolume)); } catch { /* ignore */ }
+    if (this.ready) this.sfx.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.03);
+  }
+
+  setMusicVolume(volume) {
+    this.musicVolume = clamp(Number(volume) || 0, 0, 1);
+    try { localStorage.setItem(MUSIC_VOLUME_KEY, String(this.musicVolume)); } catch { /* ignore */ }
+    if (this.ready) {
+      this.musicGain.gain.setTargetAtTime(this._lastMusicTarget * this.musicVolume, this.ctx.currentTime, 0.06);
+    }
   }
 
   setMuted(muted) {
