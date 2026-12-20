@@ -1,0 +1,20 @@
+// Cloudflare Worker: serves the built game from dist/ as static assets.
+// There is no server-side API — ghosts, best laps and leaderboards stay in
+// localStorage — so this is an assets-only Worker.
+//
+// Deploy (see README "Deployment"):
+//   npx wrangler login
+//   npm run deploy
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "polydrift",
+	"compatibility_date": "2026-12-20",
+	"assets": {
+		"directory": "./dist",
+		// Unmatched paths (client-side routes, if any ever exist) fall back to the app.
+		"not_found_handling": "single-page-application"
+	},
+	"observability": {
+		"enabled": true
+	}
+}

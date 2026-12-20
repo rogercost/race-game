@@ -5,6 +5,8 @@ One pale-mint retro wedge coupe, **eight handcrafted themed circuits**, per-trac
 
 ![Tracks: 8 themed circuits](https://img.shields.io/badge/tracks-8%20themed%20circuits-1e8fa8) ![Physics: Drifting Sim 6 scratch port](https://img.shields.io/badge/physics-Drifting%20Sim%206%20scratch%20port-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
 
+[**Play PolyDrift online.**](https://polydrift.stevensapps.workers.dev)
+
 ## Quick start
 
 ```bash
@@ -12,6 +14,8 @@ npm install
 npm run dev        # local dev server (Vite prints the URL, usually http://localhost:5173)
 npm run build      # production build into dist/
 npm run preview    # serve the production build
+npm run dev:worker # build + serve the Worker's static bundle locally (http://localhost:8787)
+npm run deploy     # build + deploy the Worker to Cloudflare
 npm test           # headless physics / track / ghost / leaderboard / formatting tests (node --test)
 node tools/check-tracks.mjs        # geometry + world-build audit for all 8 tracks
 node tools/check-tracks.mjs --sim  # also drive an autopilot lap on every track
@@ -261,6 +265,28 @@ session and never throws.
   multi-touch steering/throttle input.
 
 These are development aids and are not required to run or build the game.
+
+## Deployment (Cloudflare Workers)
+
+The game deploys as a single Cloudflare Worker (`wrangler.jsonc`): the production `dist/`
+bundle is served as static assets from the Worker's `*.workers.dev` URL. There is no
+server-side API or database — ghosts, best laps and per-track leaderboards stay in each
+browser's `localStorage`.
+
+One-time setup:
+
+```bash
+npx wrangler login   # opens browser OAuth (or set CLOUDFLARE_API_TOKEN)
+```
+
+Subsequent releases:
+
+```bash
+npm run deploy       # build + deploy; prints the URL
+```
+
+The live game is at https://polydrift.stevensapps.workers.dev. To test the production asset
+bundle locally through Wrangler, run `npm run dev:worker` and open http://localhost:8787.
 
 ## Scope & known limitations
 
