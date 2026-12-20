@@ -271,7 +271,7 @@ export class AudioEngine {
   _setupTireAudio() {
     const ctx = this.ctx;
     this.tireBus = ctx.createGain();
-    this.tireBus.gain.value = 0.9;
+    this.tireBus.gain.value = 0.55;
     this.tireBus.connect(this.sfx);
 
     this.tireFlutterBuf = this._controlBuffer(3.2, 36);
@@ -735,7 +735,7 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (ctx.state === 'suspended') return;
 
-    let musicTarget = 0.5;
+    let musicTarget = 0.72;
     let engineTarget = 0;
     let engFreq = 56;
     let engFilterFreq = 330;
@@ -758,7 +758,7 @@ export class AudioEngine {
       engFilterFreq = 330 + speedN * 1900 + throttle * 220;
       if (state === 'countdown') {
         engineTarget = 0.036;
-        musicTarget = 0.42;
+        musicTarget = 0.62;
       } else if (state === 'racing') {
         // Default engine level sits a touch under the music bus.
         engineTarget = 0.034 + 0.058 * speedN + 0.026 * throttle;
@@ -797,16 +797,16 @@ export class AudioEngine {
         }
         sandTarget = car.onRoad ? 0 : clamp(car.speed / 14, 0, 1) * 0.16;
         windTarget = speedN * speedN * 0.085;
-        musicTarget = 0.5;
+        musicTarget = 0.72;
       } else if (state === 'finished') {
         engineTarget = 0.015;
-        musicTarget = 0.42;
+        musicTarget = 0.62;
       } else if (state === 'paused') {
         engineTarget = 0.008;
-        musicTarget = 0.13;
+        musicTarget = 0.19;
       }
     } else if (state === 'menu') {
-      musicTarget = 0.48;
+      musicTarget = 0.7;
       windTarget = 0.012;
     }
 
