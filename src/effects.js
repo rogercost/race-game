@@ -3,7 +3,10 @@ import * as THREE from 'three';
 const SKID_Y = 0.047;
 const SKID_WIDTH_MIN = 0.22;
 const SKID_WIDTH_MAX = 0.46;
-const MAX_SKID_SEGMENTS = 8192;
+// Ring-buffer capacity: a full drifting lap is roughly 5-8k quads, so 32768
+// keeps every corner's marks for the whole run (and several laps of donuts)
+// instead of overwriting early drifts while their smoke is still clearing.
+const MAX_SKID_SEGMENTS = 32768;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -11,16 +14,25 @@ function clamp(v, lo, hi) {
 
 function makePuffPool(scene, count, color, opacity = 0.92) {
   const geo = new THREE.IcosahedronGeometry(0.34, 0);
-  const mat = new THREE.MeshLambertMaterial({ color, flatShading: true, transparent: opacity < 1, opacity });
+  const mat = new THREE.MeshLambertMaterial({
+    color,
+    flatShading: true,
+    transparent: opacity < 1,
+    opacity,
+    depthWrite: false,
+  });
   const items = [];
   for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(geo, mat);
+    // Each puff owns its material so it can fade out over its lifetime,
+    // letting the skid marks emerge from behind the smoke.
+    const mesh = new THREE.Mesh(geo, mat.clone());
     mesh.visible = false;
     mesh.castShadow = false;
+    mesh.renderOrder = 2;
     scene.add(mesh);
     items.push({ mesh, active: false, age: 0, life: 1, s0: 0.5, s1: 1.6, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, drift: 0 });
   }
-  return { items, cursor: 0, mat };
+  return { items, cursor: 0, mat, opacity };
 }
 
 function hexToRgb(hex) {
@@ -61,8 +73,8 @@ function offroadTrackColor(def) {
  */
 export class Effects {
   constructor(scene) {
-    this.smoke = makePuffPool(scene, 90, '#f8f4ea', 0.9);
-    this.dust = makePuffPool(scene, 30, '#ecd8a9', 0.95);
+    this.smoke = makePuffPool(scene, 90, '#f8f4ea', 0.72);
+    this.dust = makePuffPool(scene, 30, '#ecd8a9', 0.8);
 
     // Skid marks as a ring of coloured quads in one dynamic mesh.
     this.skidPositions = new Float32Array(MAX_SKID_SEGMENTS * 18);
@@ -75,7 +87,7 @@ export class Effects {
     this.skidMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.88,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -83,7 +95,7 @@ export class Effects {
     });
     this.skidMesh = new THREE.Mesh(geo, this.skidMat);
     this.skidMesh.frustumCulled = false;
-    this.skidMesh.renderOrder = 2;
+    this.skidMesh.renderOrder = 1;
     scene.add(this.skidMesh);
     this.skidCursor = 0;
     this.skidFilled = 0;
@@ -105,16 +117,24 @@ export class Effects {
   setTrack(def) {
     this.offroadColor.copy(offroadTrackColor(def));
     const p = def?.palette || {};
-    if (this.dust.mat && p.track?.runoffA) {
+    if (this.dust.items.length && p.track?.runoffA) {
       const dustCol = new THREE.Color(p.track.runoffA).lerp(new THREE.Color('#ffffff'), 0.25);
       this.dust.mat.color.copy(dustCol);
+      for (const it of this.dust.items) it.mesh.material.color.copy(dustCol);
     }
+  }
+
+  /** Number of skid quads currently stored (useful for QA/dev overlays). */
+  get skidCount() {
+    return this.skidFilled;
   }
 
   reset() {
     this.skidCursor = 0;
     this.skidFilled = 0;
     this.skidGeo.setDrawRange(0, 0);
+    this.skidGeo.attributes.position.clearUpdateRanges();
+    this.skidGeo.attributes.color.clearUpdateRanges();
     this.skidTrails.forEach((t) => { t.active = false; });
     for (const pool of [this.smoke, this.dust]) {
       for (const it of pool.items) {
@@ -147,6 +167,7 @@ export class Effects {
       it.mesh.position.set(x, y, z);
       it.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       it.mesh.scale.setScalar(s0);
+      it.mesh.material.opacity = pool.opacity;
       it.mesh.visible = true;
       return;
     }
@@ -197,6 +218,9 @@ export class Effects {
       c[co + 2] = color.b;
     }
     this.skidGeo.setDrawRange(0, this.skidFilled * 6);
+    // Upload only the newly written quad rather than the whole ring buffer.
+    this.skidGeo.attributes.position.addUpdateRange(o, 18);
+    this.skidGeo.attributes.color.addUpdateRange(o, 18);
     this.skidGeo.attributes.position.needsUpdate = true;
     this.skidGeo.attributes.color.needsUpdate = true;
     trail.lx = L.x; trail.ly = cy; trail.lz = L.z;
@@ -228,6 +252,8 @@ export class Effects {
         const grow = it.s0 + (it.s1 - it.s0) * ease;
         const fade = t > 0.62 ? 1 - (t - 0.62) / 0.38 : 1;
         it.mesh.scale.setScalar(grow * fade);
+        // Thin the smoke progressively so skid marks show through/behind it.
+        it.mesh.material.opacity = pool.opacity * Math.pow(1 - t, 0.82);
         it.mesh.position.x += it.vx * dt;
         it.mesh.position.y += it.vy * dt;
         it.mesh.position.z += it.vz * dt;
@@ -298,9 +324,9 @@ export class Effects {
               car.vx * 0.42 + (Math.random() - 0.5) * (0.6 + smokeK * 0.8),
               0.65 + Math.random() * 0.6 + smokeK * 0.35,
               car.vz * 0.42 + (Math.random() - 0.5) * (0.6 + smokeK * 0.8),
-              0.46 + 0.44 * smokeK + Math.random() * 0.08,
+              0.36 + 0.34 * smokeK + Math.random() * 0.06,
               0.42 + 0.16 * smokeK,
-              1.5 + 1.4 * smokeK,
+              1.35 + 1.15 * smokeK,
             );
           }
         }

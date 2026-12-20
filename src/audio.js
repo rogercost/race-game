@@ -39,6 +39,49 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+/**
+ * Map car telemetry to tyre-sound synth parameters.
+ * Lateral slip speed sets energy; slip angle gates squeal (a tyre at a small
+ * angle scrubs, a tyre at a big angle squeals); speed raises amplitude/pitch;
+ * hard braking adds a longitudinal lockup scrub layer.
+ */
+export function tireMixForCar(car) {
+  const speed = Math.max(0, car?.speed || 0);
+  const slip = Math.max(0, car?.slip || 0);
+  const slipAngle = Math.max(0, car?.slipAngle || 0);
+  const onRoad = !!car?.onRoad;
+  const speedN = clamp(speed / CAR.maxSpeed, 0, 1);
+
+  const slideSpeedK = clamp((slip - 1.6) / 7.0, 0, 1);
+  const slideAngleK = clamp((slipAngle - 0.10) / 0.55, 0, 1);
+  const squealK = Math.pow(slideSpeedK, 0.85) * (0.30 + 0.70 * Math.pow(slideAngleK, 0.8));
+  // Tyre/road sound power scales steeply with speed; keep low-speed slides audible.
+  const speedEnergy = 0.18 + 0.82 * Math.pow(clamp(speed / 36, 0, 1), 0.75);
+  const brakeInput = clamp(((car?.brake || 0) - 0.35) / 0.65, 0, 1);
+  const brakeScrub = onRoad ? brakeInput * clamp((speed - 3) / 15, 0, 1) * 0.8 : 0;
+
+  // Real tread/pipe resonances sit around 0.8-1.3 kHz; speed and harder slip
+  // raise the squeal, while lockup scrub drags it down and darkens it.
+  const freq = 740 + speedN * 320 + squealK * 240 - brakeScrub * 60;
+  const squealDrive = Math.max(Math.pow(squealK, 0.7), brakeScrub * 0.22);
+  return {
+    squealK,
+    brakeScrub,
+    speedN,
+    freq,
+    squeal: onRoad ? 0.8 * squealDrive * speedEnergy : 0,
+    grind: onRoad
+      ? 0.5 * Math.pow(Math.min(1.15, squealK * 0.85 + brakeScrub), 0.8) * (0.5 + 0.5 * speedEnergy)
+      : 0,
+    hiss: onRoad
+      ? 0.115 * Math.min(1.2, squealK * 0.8 + brakeScrub * 0.9) * speedEnergy
+      : 0,
+    grindLowFreq: 205 + speedN * 130 + squealK * 90 + brakeScrub * 60,
+    grindMidFreq: 470 + speedN * 180 + squealK * 150 + brakeScrub * 160,
+    hissFreq: 3000 + speedN * 900 + squealK * 700,
+  };
+}
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -94,6 +137,29 @@ export class AudioEngine {
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  /** Smooth looping random control signal (for jitter, flutter and texture). */
+  _controlBuffer(seconds, knotRate) {
+    const ctx = this.ctx;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    const knotCount = Math.max(2, Math.round(seconds * knotRate));
+    const knots = new Float32Array(knotCount);
+    for (let i = 0; i < knotCount; i++) {
+      const r = Math.random() * 2 - 1;
+      knots[i] = Math.sign(r) * Math.pow(Math.abs(r), 0.7);
+    }
+    for (let i = 0; i < len; i++) {
+      const pos = (i / len) * knotCount;
+      const i0 = Math.floor(pos) % knotCount;
+      const i1 = (i0 + 1) % knotCount;
+      const frac = pos - Math.floor(pos);
+      const s = 0.5 - 0.5 * Math.cos(frac * Math.PI);
+      data[i] = knots[i0] * (1 - s) + knots[i1] * s;
+    }
     return buf;
   }
 
@@ -173,77 +239,8 @@ export class AudioEngine {
     this.engOsc1.start();
     this.engOsc2.start();
 
-    // --- Tyre screech, sand rumble, wind ----------------------------------
-    // Buzzy skid squeal modelled on the reference clip: a dominant fundamental
-    // with a rich harmonic series (2nd/3rd/5th overtones), inharmonic partials
-    // and a rough amplitude flutter for the "rrrr" character.
-    this.screechGain = ctx.createGain();
-    this.screechGain.gain.value = 0.0;
-    this.screechGain.connect(this.sfx);
-
-    // Harmonic-rich wave (fundamental + overtones) instead of a pure tone.
-    const harmonicCount = 12;
-    const screechReal = new Float32Array(harmonicCount + 1);
-    const screechImag = new Float32Array([
-      0, 1.0, 0.8, 0.64, 0.46, 0.34, 0.25, 0.19, 0.14, 0.11, 0.085, 0.065, 0.05,
-    ]);
-    const screechWave = ctx.createPeriodicWave(screechReal, screechImag);
-
-    // Rough amplitude modulation flutters the tone between ~0.46 and ~0.98.
-    this.screechShape = ctx.createGain();
-    this.screechShape.gain.value = 0.72;
-    this.screechShape.connect(this.screechGain);
-
-    this.screechOsc = ctx.createOscillator();
-    this.screechOsc.setPeriodicWave(screechWave);
-    this.screechOsc.frequency.value = 620;
-    const screechOscGain = ctx.createGain();
-    screechOscGain.gain.value = 0.95;
-    this.screechOsc.connect(screechOscGain).connect(this.screechShape);
-
-    // Inharmonic partials fatten the 2nd/3rd harmonic clusters.
-    this.screechHarm = ctx.createOscillator();
-    this.screechHarm.type = 'triangle';
-    this.screechHarm.frequency.value = 620 * 2.15;
-    const screechHarmGain = ctx.createGain();
-    screechHarmGain.gain.value = 0.14;
-    this.screechHarm.connect(screechHarmGain).connect(this.screechShape);
-
-    this.screechHarm2 = ctx.createOscillator();
-    this.screechHarm2.type = 'sine';
-    this.screechHarm2.frequency.value = 620 * 3.05;
-    const screechHarm2Gain = ctx.createGain();
-    screechHarm2Gain.gain.value = 0.07;
-    this.screechHarm2.connect(screechHarm2Gain).connect(this.screechShape);
-
-    // Broad resonant hiss skirts around the tone (wide Q keeps it fizzy, not white).
-    this.screech = this._noiseLoop('bandpass', 310, 1.3, 0.34, this.screechGain);
-    this.screechHiss = this._noiseLoop('bandpass', 750, 1.1, 0.2, this.screechGain);
-
-    // Pitch wobble gives the squeal its wavering rubber-on-asphalt character.
-    this.screechLfo = ctx.createOscillator();
-    this.screechLfo.type = 'sine';
-    this.screechLfo.frequency.value = 13;
-    this.screechLfoGain = ctx.createGain();
-    this.screechLfoGain.gain.value = 14;
-    this.screechLfo.connect(this.screechLfoGain);
-    this.screechLfoGain.connect(this.screechOsc.frequency);
-    this.screechLfoGain.connect(this.screechHarm.frequency);
-    this.screechLfoGain.connect(this.screechHarm2.frequency);
-
-    this.screechRoughLfo = ctx.createOscillator();
-    this.screechRoughLfo.type = 'sine';
-    this.screechRoughLfo.frequency.value = 26;
-    this.screechRoughGain = ctx.createGain();
-    this.screechRoughGain.gain.value = 0.26;
-    this.screechRoughLfo.connect(this.screechRoughGain);
-    this.screechRoughGain.connect(this.screechShape.gain);
-
-    this.screechLfo.start();
-    this.screechRoughLfo.start();
-    this.screechOsc.start();
-    this.screechHarm.start();
-    this.screechHarm2.start();
+    // --- Tyre squeal, sand rumble, wind ------------------------------------
+    this._setupTireAudio();
 
     // Off-road slides (grass, snow, dirt) use pure band-passed noise hiss.
     this.offroadHiss = this._noiseLoop('bandpass', 1900, 2.2, 0.0, this.sfx);
@@ -256,6 +253,202 @@ export class AudioEngine {
     this.stepIndex = 0;
     if (this.musicTimer) clearInterval(this.musicTimer);
     this.musicTimer = setInterval(() => this._scheduleMusic(), 55);
+  }
+
+  /**
+   * Asphalt tyre sound, built from first principles rather than as a synth tone:
+   *
+   *  - Contact vibration is broadband stick-slip excitation, not a clean pitch.
+   *    Two detuned wheel voices push noise through narrow resonant bands around
+   *    the tyre tread/pipe modes (~0.8-1.3 kHz) and the horn-effect sheen
+   *    (~2-3.5 kHz), with only a quiet harmonic core for definition.
+   *  - The contact patch is chaotic: amplitude flutter and pitch waver are
+   *    driven by smooth random control signals (~4-30 Hz), not pure sine LFOs.
+   *  - Low-mid band-passed noise supplies the rubbery grind/rumble, and a
+   *    broad high band adds abrasion sizzle ("shhhh"). Both scale with slip.
+   *  - A short falling "yelp" one-shot marks the transition from grip to slide
+   *    (and hard braking lockup) so slides start with a characteristic bite.
+   */
+  _setupTireAudio() {
+    const ctx = this.ctx;
+    this.tireBus = ctx.createGain();
+    this.tireBus.gain.value = 0.9;
+    this.tireBus.connect(this.sfx);
+
+    this.tireFlutterBuf = this._controlBuffer(3.2, 36);
+    this.tireWanderBuf = this._controlBuffer(5.5, 4.2);
+
+    // Narrow harmonic core: strong fundamental with modest upper partials.
+    const sqReal = new Float32Array(7);
+    const sqImag = new Float32Array([0, 1.0, 0.34, 0.18, 0.09, 0.045, 0.02]);
+    const squealWave = ctx.createPeriodicWave(sqReal, sqImag);
+    this.tireChirpWave = ctx.createPeriodicWave(
+      new Float32Array(5),
+      new Float32Array([0, 1.0, 0.42, 0.2, 0.1]),
+    );
+
+    this.squealGain = ctx.createGain();
+    this.squealGain.gain.value = 0;
+    this.squealGain.connect(this.tireBus);
+
+    // Two wheel voices (left/right) slightly detuned and panned for width/beating.
+    const voiceDefs = [
+      { pan: -0.42, detune: 0.968, offset: 0.13, flutterRate: 0.96 },
+      { pan: 0.42, detune: 1.038, offset: 0.87, flutterRate: 1.045 },
+    ];
+    const bandDefs = [
+      { ratio: 1.0, q: 8.5, gain: 5.2 },    // tread / pipe resonance ~0.8-1.3 kHz
+      { ratio: 1.96, q: 11.0, gain: 2.8 },  // upper structural mode
+      { ratio: 2.78, q: 3.8, gain: 1.15 },  // horn / air-pumping sheen (2-3.5 kHz)
+    ];
+
+    this.tireVoices = voiceDefs.map((def) => {
+      const voiceOut = ctx.createGain();
+      voiceOut.gain.value = 0.5;
+      if (ctx.createStereoPanner) {
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = def.pan;
+        voiceOut.connect(pan).connect(this.squealGain);
+      } else {
+        voiceOut.connect(this.squealGain);
+      }
+
+      const am = ctx.createGain();
+      am.gain.value = 0.66;
+      am.connect(voiceOut);
+
+      // Noise excitation through tuned resonant bands.
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const bands = bandDefs.map((bd) => {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1000 * def.detune * bd.ratio;
+        filter.Q.value = bd.q;
+        const g = ctx.createGain();
+        g.gain.value = bd.gain;
+        src.connect(filter).connect(g).connect(am);
+        return { filter, ratio: bd.ratio };
+      });
+      src.start(0, def.offset);
+
+      // Quiet tonal core so the resonant noise keeps a recognisable pitch.
+      const osc = ctx.createOscillator();
+      osc.setPeriodicWave(squealWave);
+      osc.frequency.value = 1000 * def.detune;
+      const toneGain = ctx.createGain();
+      toneGain.gain.value = 0.48;
+      osc.connect(toneGain).connect(am);
+      osc.start();
+
+      // Slow pitch wander and faster ragged stick-slip flutter.
+      const wanderSrc = ctx.createBufferSource();
+      wanderSrc.buffer = this.tireWanderBuf;
+      wanderSrc.loop = true;
+      wanderSrc.start(0, def.offset * 0.61);
+      const wanderPitch = ctx.createGain();
+      wanderPitch.gain.value = 52; // cents
+      wanderSrc.connect(wanderPitch);
+      wanderPitch.connect(osc.detune);
+      for (const b of bands) wanderPitch.connect(b.filter.detune);
+
+      const flutterSrc = ctx.createBufferSource();
+      flutterSrc.buffer = this.tireFlutterBuf;
+      flutterSrc.loop = true;
+      flutterSrc.playbackRate.value = def.flutterRate;
+      flutterSrc.start(0, def.offset * 0.77);
+      const flutterPitch = ctx.createGain();
+      flutterPitch.gain.value = 11; // cents
+      flutterSrc.connect(flutterPitch);
+      flutterPitch.connect(osc.detune);
+      for (const b of bands) flutterPitch.connect(b.filter.detune);
+      const flutterAmp = ctx.createGain();
+      flutterAmp.gain.value = 0.3;
+      flutterSrc.connect(flutterAmp).connect(am.gain);
+
+      return { osc, bands, detune: def.detune, flutterSrc, flutterBaseRate: def.flutterRate };
+    });
+
+    // Low-mid rubber grind, shared between the wheels.
+    this.grindAM = ctx.createGain();
+    this.grindAM.gain.value = 0.7;
+    this.grindGain = ctx.createGain();
+    this.grindGain.gain.value = 0;
+    this.grindAM.connect(this.grindGain).connect(this.tireBus);
+    this.grindLow = this._noiseLoop('bandpass', 250, 0.95, 1.0, this.grindAM);
+    this.grindMid = this._noiseLoop('bandpass', 540, 1.25, 0.6, this.grindAM);
+
+    // Broad abrasion / horn hiss.
+    this.hissAM = ctx.createGain();
+    this.hissAM.gain.value = 0.72;
+    this.hissGain = ctx.createGain();
+    this.hissGain.gain.value = 0;
+    this.hissAM.connect(this.hissGain).connect(this.tireBus);
+    this.hissBand = this._noiseLoop('bandpass', 3400, 0.62, 1.0, this.hissAM);
+    this.hissAir = this._noiseLoop('bandpass', 6200, 1.4, 0.45, this.hissAM);
+
+    // Shared rough texture for the grind and hiss layers.
+    const texSrc = ctx.createBufferSource();
+    texSrc.buffer = this.tireFlutterBuf;
+    texSrc.loop = true;
+    texSrc.playbackRate.value = 0.83;
+    const texGrind = ctx.createGain();
+    texGrind.gain.value = 0.24;
+    texSrc.connect(texGrind).connect(this.grindAM.gain);
+    const texHiss = ctx.createGain();
+    texHiss.gain.value = 0.18;
+    texSrc.connect(texHiss).connect(this.hissAM.gain);
+    texSrc.start(0, 0.37);
+
+    this._tireSquealArmed = true;
+    this._tireBrakeArmed = true;
+    this._lastTireChirp = -10;
+  }
+
+  /** Short contact-break "yelp" when a slide or hard braking first bites. */
+  _tireChirp(strength, freq, brake = false) {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime + 0.004;
+    const k = clamp(strength, 0.15, 1);
+    const f0 = clamp(freq, 700, 1500);
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    out.connect(this.tireBus);
+
+    const osc = ctx.createOscillator();
+    osc.setPeriodicWave(this.tireChirpWave);
+    const fPeak = f0 * (brake ? 1.32 : 1.48);
+    const fEnd = f0 * (brake ? 0.92 : 1.04);
+    osc.frequency.setValueAtTime(fPeak, now);
+    osc.frequency.exponentialRampToValueAtTime(fEnd, now + 0.16);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = f0 * 1.4;
+    bp.Q.value = 1.1;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.11 * k, now + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + (brake ? 0.16 : 0.14));
+    osc.connect(bp).connect(env).connect(out);
+    osc.start(now);
+    osc.stop(now + 0.2);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'bandpass';
+    nf.frequency.value = f0 * (brake ? 1.6 : 1.9);
+    nf.Q.value = 1.4;
+    const nenv = ctx.createGain();
+    nenv.gain.setValueAtTime(0.0001, now);
+    nenv.gain.linearRampToValueAtTime(0.1 * k, now + 0.008);
+    nenv.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    src.connect(nf).connect(nenv).connect(out);
+    src.start(now, Math.random() * 1.5);
+    src.stop(now + 0.16);
+    src.onended = () => out.disconnect();
   }
 
   // -------------------------------------------------------------------------
@@ -547,14 +740,16 @@ export class AudioEngine {
     let engineTarget = 0;
     let engFreq = 56;
     let engFilterFreq = 330;
-    let screechTarget = 0;
-    let screechFreq = 620;
-    let screechSpeedN = 0;
-    let slipCurve = 0;
+    let tireMix = { squeal: 0, grind: 0, hiss: 0, squealK: 0, brakeScrub: 0, speedN: 0, freq: 1000, grindLowFreq: 250, grindMidFreq: 540, hissFreq: 3400 };
     let offroadHissTarget = 0;
     let offroadHissFreq = 1900;
     let sandTarget = 0;
     let windTarget = 0;
+
+    if (state !== 'racing') {
+      this._tireSquealArmed = true;
+      this._tireBrakeArmed = true;
+    }
 
     if (car) {
       const speedN = clamp(car.speed / CAR.maxSpeed, 0, 1);
@@ -568,15 +763,35 @@ export class AudioEngine {
       } else if (state === 'racing') {
         // Default engine level sits a touch under the music bus.
         engineTarget = 0.034 + 0.058 * speedN + 0.026 * throttle;
-        const slipK = clamp((car.slip - 1.5) / 4.2, 0, 1);
-        slipCurve = Math.pow(slipK, 0.8);
-        const speedK = clamp(car.speed / 7, 0, 1);
-        screechSpeedN = speedN;
-        screechTarget = (car.onRoad ? 0.17 : 0) * slipCurve * speedK;
-        // Pitch rises with road speed and slides further up with hard slip:
-        // ~235 Hz at crawling speed up to ~400 Hz flat-out mid-drift.
-        screechFreq = 235 + speedN * 115 + slipCurve * 50;
-        if (!car.onRoad) {
+        tireMix = tireMixForCar(car);
+        const nowCtx = ctx.currentTime;
+        if (car.onRoad) {
+          // Grip -> slide onset gets a short contact-break chirp; re-arm once quiet.
+          if (tireMix.squealK > 0.18) {
+            if (this._tireSquealArmed) {
+              this._tireSquealArmed = false;
+              if (nowCtx - this._lastTireChirp > 0.28) {
+                this._lastTireChirp = nowCtx;
+                this._tireChirp(clamp(0.3 + tireMix.squealK * 0.9, 0.25, 1), tireMix.freq, false);
+              }
+            }
+          } else if (tireMix.squealK < 0.05) {
+            this._tireSquealArmed = true;
+          }
+          if (tireMix.brakeScrub > 0.16) {
+            if (this._tireBrakeArmed) {
+              this._tireBrakeArmed = false;
+              if (nowCtx - this._lastTireChirp > 0.28) {
+                this._lastTireChirp = nowCtx;
+                this._tireChirp(clamp(0.25 + tireMix.brakeScrub * 0.7, 0.2, 0.9), tireMix.freq * 0.9, true);
+              }
+            }
+          } else if (tireMix.brakeScrub < 0.05) {
+            this._tireBrakeArmed = true;
+          }
+        } else {
+          this._tireSquealArmed = true;
+          this._tireBrakeArmed = true;
           const hissK = clamp((car.slip - 1.8) / 5.0, 0, 1);
           offroadHissTarget = 0.13 * hissK * clamp(car.speed / 8, 0, 1);
           offroadHissFreq = 1700 + hissK * 800;
@@ -602,15 +817,23 @@ export class AudioEngine {
     this.engOsc2.frequency.setTargetAtTime(engFreq * 0.5, now, 0.05);
     this.engFilter.frequency.setTargetAtTime(engFilterFreq, now, 0.06);
     this.engGain.gain.setTargetAtTime(engineTarget, now, 0.08);
-    this.screechGain.gain.setTargetAtTime(screechTarget, now, 0.05);
-    this.screechOsc.frequency.setTargetAtTime(screechFreq, now, 0.05);
-    this.screechHarm.frequency.setTargetAtTime(screechFreq * 2.15, now, 0.05);
-    this.screechHarm2.frequency.setTargetAtTime(screechFreq * 3.05, now, 0.05);
-    this.screech.filter.frequency.setTargetAtTime(screechFreq, now, 0.05);
-    this.screechHiss.filter.frequency.setTargetAtTime(screechFreq * 2.4, now, 0.05);
-    this.screechLfo.frequency.setTargetAtTime(10 + screechSpeedN * 7 + slipCurve * 4, now, 0.1);
-    this.screechLfoGain.gain.setTargetAtTime(5 + slipCurve * 6, now, 0.1);
-    this.screechRoughLfo.frequency.setTargetAtTime(18 + screechSpeedN * 10 + slipCurve * 6, now, 0.1);
+
+    // --- Tyre layers -------------------------------------------------------
+    this.squealGain.gain.setTargetAtTime(tireMix.squeal, now, 0.04);
+    this.grindGain.gain.setTargetAtTime(tireMix.grind, now, 0.045);
+    this.hissGain.gain.setTargetAtTime(tireMix.hiss, now, 0.045);
+    const flutterRate = 0.8 + 0.45 * tireMix.speedN + 0.25 * tireMix.squealK + 0.15 * tireMix.brakeScrub;
+    for (const voice of this.tireVoices) {
+      voice.osc.frequency.setTargetAtTime(tireMix.freq * voice.detune, now, 0.055);
+      voice.flutterSrc.playbackRate.setTargetAtTime(voice.flutterBaseRate * flutterRate, now, 0.08);
+      for (const band of voice.bands) {
+        band.filter.frequency.setTargetAtTime(tireMix.freq * voice.detune * band.ratio, now, 0.055);
+      }
+    }
+    this.grindLow.filter.frequency.setTargetAtTime(tireMix.grindLowFreq, now, 0.06);
+    this.grindMid.filter.frequency.setTargetAtTime(tireMix.grindMidFreq, now, 0.06);
+    this.hissBand.filter.frequency.setTargetAtTime(tireMix.hissFreq, now, 0.06);
+
     this.offroadHiss.filter.frequency.setTargetAtTime(offroadHissFreq, now, 0.05);
     this.offroadHiss.gain.gain.setTargetAtTime(offroadHissTarget, now, 0.05);
     this.sand.gain.gain.setTargetAtTime(sandTarget, now, 0.08);

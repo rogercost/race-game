@@ -140,14 +140,16 @@ is framed beside the menu card.
   start menu and results screen (with the current run highlighted), and recent attempts list.
 - Rotating themed minimap (whole circuit stays in view and turns so camera-forward is up, with car
   arrow, ghost dot and start/finish tick), live speedometer arc and progress pill with track name.
-- Scaling tire smoke and black skid marks on asphalt (stronger turns leave more smoke and darker marks),
+- Scaling tire smoke and black skid marks on asphalt (stronger turns leave more smoke and darker
+  marks), with skid marks kept for the whole run and smoke fading out so the tracks show behind it;
   plus always-on off-road tire tracks tinted to the track surface (darker green on grass, darker brown
   on sand) and dust plumes when running wide.
 - Pause menu, HUD reset, keyboard shortcuts with managed focus, responsive touch HUD for phone
   portrait and landscape, scrollable menu/leaderboard layout.
-- Procedural WebAudio: engine hum pitched to speed and throttle, tonal tyre screech, runoff rumble, wind,
-  ocean ambience, countdown beeps, finish chime, barrier thud, and a generated chill synth / lo-fi
-  music loop. No audio files are loaded.
+- Procedural WebAudio: engine hum pitched to speed and throttle, layered tyre squeal/scrub driven by slip
+  and speed (noise-excited tread resonances, rubber grind, abrasion hiss, chaotic flutter and onset
+  chirps), runoff rumble, wind, ocean ambience, countdown beeps, finish chime, barrier thud, and a
+  generated chill synth / lo-fi music loop. No audio files are loaded.
 
 ## Project structure
 
