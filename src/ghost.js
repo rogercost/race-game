@@ -177,7 +177,7 @@ export class GhostPlayer {
     };
   }
 
-  /** Time at which the ghost reached a given track progress (metres). */
+  /** Time at which the ghost reached a given track progress (meters). */
   timeAtProgress(p) {
     const s = this.samples;
     if (!s.length) return 0;

@@ -8,7 +8,7 @@ import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 
 async function boot() {
-  // Initialise the Drifting Sim 6-derived physics module before building the car.
+  // Initialize the Drifting Sim 6-derived physics module before building the car.
   await initPhysics();
 
   const canvas = document.getElementById('scene');

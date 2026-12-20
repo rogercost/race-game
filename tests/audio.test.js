@@ -12,17 +12,28 @@ const carState = (over = {}) => ({
   ...over,
 });
 
-test('tyre squeal rises with lateral slip speed and slip angle', () => {
+test('tire squeal only triggers on hard turns and rises with slip', () => {
   const cruise = tireMixForCar(carState({ speed: 30 }));
   assert.equal(cruise.squeal, 0, 'straight-line cruising is silent');
   assert.equal(cruise.grind, 0);
   assert.equal(cruise.hiss, 0);
 
-  const light = tireMixForCar(carState({ speed: 24, slip: 3, slipAngle: 0.22 }));
+  // Gentle cornering (small slip angle, even with some lateral scrub) stays quiet.
+  for (const gentle of [
+    carState({ speed: 24, slip: 3, slipAngle: 0.22 }),
+    carState({ speed: 40, slip: 8, slipAngle: 0.16 }),
+  ]) {
+    const mix = tireMixForCar(gentle);
+    assert.equal(mix.squeal, 0, 'gentle turn is silent');
+    assert.equal(mix.grind, 0);
+    assert.equal(mix.hiss, 0);
+  }
+
+  const light = tireMixForCar(carState({ speed: 24, slip: 4.5, slipAngle: 0.34 }));
   const mid = tireMixForCar(carState({ speed: 28, slip: 5, slipAngle: 0.4 }));
   const hard = tireMixForCar(carState({ speed: 34, slip: 8, slipAngle: 0.7 }));
-  assert.ok(light.squeal > 0.02, 'light scrub is audible');
-  assert.ok(mid.squeal > light.squeal * 1.5, 'moderate slide is louder than a light scrub');
+  assert.ok(light.squeal > 0.02, 'edge of a hard turn is audible');
+  assert.ok(mid.squeal > light.squeal * 1.5, 'moderate slide is louder than a light slide');
   assert.ok(hard.squeal > mid.squeal * 1.5, 'hard drift is loudest');
   assert.ok(hard.grind > mid.grind && mid.grind > light.grind);
   assert.ok(hard.hiss > mid.hiss && mid.hiss > light.hiss);
@@ -31,7 +42,7 @@ test('tyre squeal rises with lateral slip speed and slip angle', () => {
   assert.ok(light.freq < mid.freq && mid.freq < hard.freq);
 });
 
-test('asphalt tyre squeal is gated off-road and needs forward speed', () => {
+test('asphalt tire squeal is gated off-road and needs forward speed', () => {
   const off = tireMixForCar(carState({ onRoad: false, speed: 32, slip: 8, slipAngle: 0.7, brake: 1 }));
   assert.equal(off.squeal, 0);
   assert.equal(off.grind, 0);
@@ -46,7 +57,7 @@ test('asphalt tyre squeal is gated off-road and needs forward speed', () => {
 test('hard braking adds lockup scrub even without lateral slip', () => {
   const hardBrake = tireMixForCar(carState({ speed: 30, brake: 1 }));
   assert.ok(hardBrake.brakeScrub > 0.5);
-  assert.ok(hardBrake.squeal > 0.05, 'locked tyre still squeals a little');
+  assert.ok(hardBrake.squeal > 0.05, 'locked tire still squeals a little');
   assert.ok(hardBrake.grind > 0.2, 'lockup produces low-mid rubber grind');
   assert.ok(hardBrake.hiss > 0.02);
 
@@ -60,7 +71,7 @@ test('hard braking adds lockup scrub even without lateral slip', () => {
   assert.ok(brakeSlide.freq < coast.freq);
 });
 
-test('tyre mix stays finite and bounded for extreme telemetry', () => {
+test('tire mix stays finite and bounded for extreme telemetry', () => {
   for (const state of [
     carState({ speed: 999, slip: 999, slipAngle: 99, brake: 1 }),
     carState({ speed: -5, slip: -2, slipAngle: -1, brake: -1 }),

@@ -141,7 +141,7 @@ function M(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
 }
 
-/** Merge coloured primitive parts into one non-indexed vertex-coloured geometry. */
+/** Merge colored primitive parts into one non-indexed vertex-colored geometry. */
 function mergeParts(parts) {
   const pos = [];
   const nor = [];
@@ -202,7 +202,7 @@ function logPart(ax, ay, az, bx, by, bz, r, color, seg = 6) {
   };
 }
 
-/** Join triangles into a vertex-coloured mesh (double-sided, receives shadow). */
+/** Join triangles into a vertex-colored mesh (double-sided, receives shadow). */
 function finishColored(pos, col, opts = {}) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

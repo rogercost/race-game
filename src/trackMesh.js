@@ -280,7 +280,7 @@ export function buildTrackMeshes(track, palette = null) {
     group.add(edges);
   }
 
-  // Dashed centre line, skipping the start/finish checker band.
+  // Dashed center line, skipping the start/finish checker band.
   {
     const pos = [];
     const col = [];
@@ -299,7 +299,7 @@ export function buildTrackMeshes(track, palette = null) {
       },
     );
     const dashes = buildGeometry(pos, col);
-    dashes.name = 'centre-dashes';
+    dashes.name = 'center-dashes';
     group.add(dashes);
   }
 

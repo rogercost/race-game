@@ -244,7 +244,7 @@ export class Game {
   }
 
   _bindUi() {
-    // Initialise audio on the very first user gesture (browser autoplay rules).
+    // Initialize audio on the very first user gesture (browser autoplay rules).
     window.addEventListener('pointerdown', () => this.audio.init(), { once: true, capture: true });
 
     // Wizard home: Play / Settings.

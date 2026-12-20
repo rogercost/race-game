@@ -124,7 +124,7 @@ test('steering applies immediately and scales with speed (DS6 yaw model)', () =>
   assert.ok(Math.abs(car.heading - restHeading) < 1e-9, 'no yaw while stationary');
   phys.step(TIMESTEP, { steer: 0 });
   assert.equal(phys.steer, 0);
-  assert.ok(Math.abs(car.wheelSteer[0]) < 1e-9, 'steering centres immediately on release');
+  assert.ok(Math.abs(car.wheelSteer[0]) < 1e-9, 'steering centers immediately on release');
   assert.equal(car.steerVisual, 0);
 
   // Once rolling, the same input turns the car clockwise (right) right away.

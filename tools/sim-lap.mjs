@@ -32,7 +32,7 @@ export function simulateLap({ aLat = 8, verbose = false, maxTime = 180, trackDef
     const speed = car.speed;
     const genSpeed = Math.hypot(car.vx, car.vz);
 
-    // Drift-aware pure-pursuit controller (outputs an analogue steering value).
+    // Drift-aware pure-pursuit controller (outputs an analog steering value).
     const ld = clamp(8 + speed * 0.5, 5, 26);
     const target = track.poseAt(car.s + ld, 0);
     const dx = target.x - car.x;

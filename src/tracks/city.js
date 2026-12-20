@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // ---------------------------------------------------------------------------
 // Metro Grand Prix — downtown street circuit
-// Coordinates are metres on the XZ plane (x right, z "down" on the minimap).
+// Coordinates are meters on the XZ plane (x right, z "down" on the minimap).
 // The lap: start/finish boulevard straight (east) -> T1 left 90° -> right-side
 // S-chicane -> top-right left 90° -> top straight with an S-chicane -> long
 // sweeping top-left 90° -> square 90° infield chicane -> bottom-left corner.
@@ -37,7 +37,7 @@ const palette = {
   fog: { color: '#c6e2f3', near: 300, far: 860 },
   hemi: { sky: '#eaf6ff', ground: '#8a9099', intensity: 1.25 },
   sun: { color: '#fff3dd', intensity: 2.55 },
-  offroadLabel: 'KERB',
+  offroadLabel: 'CURB',
   track: {
     asphalt: '#4f5868',
     runoffA: '#ddd8ce',
@@ -69,7 +69,7 @@ const TAU = Math.PI * 2;
 const FRONT_ROT = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 };
 
 // ---------------------------------------------------------------------------
-// Vertex-coloured geometry builder (merges lots of boxes/prisms into 1 mesh)
+// Vertex-colored geometry builder (merges lots of boxes/prisms into 1 mesh)
 // ---------------------------------------------------------------------------
 
 const colorCache = new Map();
@@ -571,7 +571,7 @@ function buildStation(b, spec, lw, ld, rand) {
   b.box(0, 4.9, -0.9, 7.4, 0.22, 2.1, '#8fd0ea');
   for (const x of [-2.4, 0, 2.4]) b.box(x, 4.98, -0.9, 0.18, 0.16, 2.2, '#f7f3ea');
 
-  // Platform canopy stepping down towards the street (local +z).
+  // Platform canopy stepping down toward the street (local +z).
   const postZ = ld / 2 + 1.3;
   for (const x of [-6.8, -2.3, 2.3, 6.8]) {
     b.box(x, 2.0, postZ, 0.2, 3.2, 0.2, '#3b4654');
@@ -768,7 +768,7 @@ const BILLBOARD_ROOF = { x: 78, z: -56, y: 13.07 };
 // ---------------------------------------------------------------------------
 
 function buildClockTower(b) {
-  // Local coords around tower centre (fan-shaped plaza footprint ~ 8 x 8).
+  // Local coords around tower center (fan-shaped plaza footprint ~ 8 x 8).
   b.box(0, 0.25, 0, 8.8, 0.5, 8.8, '#cfc9bd');
   b.box(0, 0.66, 0, 7.8, 0.36, 7.8, '#dcd5c8');
   // Lower stone block.
@@ -853,7 +853,7 @@ function buildClockTower(b) {
 }
 
 function buildStadium(b) {
-  // Local frame around stadium centre; oval arena with pitch, stands, floodlights.
+  // Local frame around stadium center; oval arena with pitch, stands, floodlights.
   const sides = 22;
   b.oval(0, 0.06, 0, 21.4, 15.4, 21.4, 15.4, 0.12, sides, '#d5d0c5', 0, true);
   // Lower blue accent ring + concrete facade.
@@ -914,7 +914,7 @@ function buildStadium(b) {
 }
 
 function buildFountainStatics(b) {
-  // Local coords around fountain centre.
+  // Local coords around fountain center.
   b.oval(0, 0.42, 0, 5.7, 5.7, 5.5, 5.5, 0.85, 20, '#e9e3d6', 0, false);
   b.flatRing(0, 0, 4.5, 4.5, 5.5, 5.5, 0.86, 20, '#f3eee3');
   b.flatOval(0, 0, 4.55, 4.55, 0.68, 24, '#58b7dc');

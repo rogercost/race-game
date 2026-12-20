@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // -> medium left sweeper -> summit straight -> tight left hairpin -> flowing right
 // sweeper -> tight switchback esses (right-left-right-left staircase descending
 // west) -> final left sweeper onto the start/finish straight.
-// Coordinates are metres on the XZ plane (x right, z "down" on the minimap).
+// Coordinates are meters on the XZ plane (x right, z "down" on the minimap).
 // ---------------------------------------------------------------------------
 
 const CONTROL_POINTS = [
@@ -110,7 +110,7 @@ const CONTROL_POINTS = [
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------------------
-// Layout constants (metres, centered world coordinates)
+// Layout constants (meters, centered world coordinates)
 // ---------------------------------------------------------------------------
 
 const LAKE = { x: 20, z: 46, r: 14.5 };
@@ -174,7 +174,7 @@ function rotXZ(x, z, rot) {
 // Geometry helpers
 // ---------------------------------------------------------------------------
 
-/** Append a geometry's triangles to flat position/color arrays with a baked vertex colour. */
+/** Append a geometry's triangles to flat position/color arrays with a baked vertex color. */
 function bakeGeometry(positions, colors, geo, matrix, color) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   const attr = g.attributes.position;
@@ -188,7 +188,7 @@ function bakeGeometry(positions, colors, geo, matrix, color) {
   if (g !== geo) g.dispose();
 }
 
-/** Collapse a group of flat-coloured meshes into one vertex-coloured mesh (local to the group). */
+/** Collapse a group of flat-colored meshes into one vertex-colored mesh (local to the group). */
 function bakeStaticGroup(kit, group, name) {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert();
@@ -342,7 +342,7 @@ function buildCrag(kit) {
   const rB = makeRing(0.42, 0.8, 0.8);
   const rC = makeRing(1.0, 0.52, 0.5, topY - 0.25);
   const rD = makeRing(1.0, 0.47, 0, topY + 0.16);
-  const centre = new THREE.Vector3(x + lx, topY + 0.24, z + lz);
+  const center = new THREE.Vector3(x + lx, topY + 0.24, z + lz);
 
   let faceIdx = 0;
   const faceColor = (snow, midAng) => {
@@ -369,7 +369,7 @@ function buildCrag(kit) {
   for (let j = 0; j < sides; j++) {
     const j1 = (j + 1) % sides;
     const midAng = Math.atan2((rD[j].z + rD[j1].z) / 2 - z, (rD[j].x + rD[j1].x) / 2 - x);
-    kit.pushTri(pos, col, rD[j], centre, rD[j1], faceColor(true, midAng));
+    kit.pushTri(pos, col, rD[j], center, rD[j1], faceColor(true, midAng));
   }
   // Snowy rock horn + buttress behind the plateau.
   addFacetedPeak(kit, pos, col, {
@@ -421,7 +421,7 @@ function buildPineGeometry(kit, frosted = false) {
   return geometry;
 }
 
-/** Instanced pines with per-instance colour tints. */
+/** Instanced pines with per-instance color tints. */
 function buildPineForest(kit, spots, frosted, tints, name) {
   const geo = buildPineGeometry(kit, frosted);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -546,7 +546,7 @@ function buildLake(kit, avoidZones) {
     mesh.receiveShadow = true;
     return mesh;
   };
-  // Snowy tarn lip, shallow shelf, deep centre.
+  // Snowy tarn lip, shallow shelf, deep center.
   g.add(layer(1.17, 0.012, ['#edf3f8', '#e2edf4'], 5101));
   g.add(layer(1.0, 0.02, ['#7cc0d2', '#6ab3c8', '#86c8d8'], 5107));
   g.add(layer(0.66, 0.028, ['#3f8fae', '#3683a2', '#4898b6'], 5113));
@@ -555,8 +555,8 @@ function buildLake(kit, avoidZones) {
   const ripples = [];
   const rippleGeo = new THREE.RingGeometry(0.82, 1.0, 16);
   rippleGeo.rotateX(-Math.PI / 2);
-  const rippleCentres = [[-5, -4], [4, 3], [-3, 5], [5.5, -2.5]];
-  rippleCentres.forEach(([dx, dz], k) => {
+  const rippleCenters = [[-5, -4], [4, 3], [-3, 5], [5.5, -2.5]];
+  rippleCenters.forEach(([dx, dz], k) => {
     const mat = new THREE.MeshBasicMaterial({
       color: '#eaf8fc', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
     });
@@ -564,7 +564,7 @@ function buildLake(kit, avoidZones) {
     ring.position.set(cx + dx, 0.05, cz + dz);
     ring.name = 'tarn-ripple';
     g.add(ring);
-    ripples.push({ mesh: ring, mat, phase: k / rippleCentres.length });
+    ripples.push({ mesh: ring, mat, phase: k / rippleCenters.length });
   });
 
   // Drifting ice floes.
@@ -698,7 +698,7 @@ function buildVillage(kit, avoidZones) {
     b.position.set(def.x, 0, def.z);
     b.rotation.y = def.rotY;
     if (def.balcony) addChaletBalcony(kit, b, def.opts.width, def.opts.depth, def.balcony.accent);
-    // Snow slab along the ridge for alpine flavour.
+    // Snow slab along the ridge for alpine flavor.
     kit.addBox(b, def.opts.width + 0.8, 0.12, 0.85, '#f3f8fb',
       0, 0.3 + def.opts.height + def.opts.roofHeight + 0.02, 0);
     g.add(b);

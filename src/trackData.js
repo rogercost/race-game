@@ -1,5 +1,5 @@
 // Lighthouse Loop — handcrafted circuit data.
-// Coordinates are in metres on the XZ plane (x right, z "down" on the minimap).
+// Coordinates are in meters on the XZ plane (x right, z "down" on the minimap).
 // Generated from straights and arcs (see tools/design-track.mjs), then lightly smoothed.
 // The loop runs: start/finish straight (east) -> fast T1 sweeper -> fast S-kink ->
 // top-right hairpin -> infield dip and slow hairpin -> tight R/L/R esses ->
@@ -139,6 +139,6 @@ export const SHOULDER_WIDTH = 6.5; // sand runoff between asphalt and barrier
 export const WALL_THICKNESS = 0.45;
 export const WALL_HEIGHT = 0.85;
 export const WALL_OFFSET = ROAD_HALF_WIDTH + SHOULDER_WIDTH + 0.15; // inner face of barrier
-export const MAX_LATERAL = WALL_OFFSET - 1.1; // legacy car-centre limit (physics uses real barrier colliders)
+export const MAX_LATERAL = WALL_OFFSET - 1.1; // legacy car-center limit (physics uses real barrier colliders)
 
-export const TRACK_SAMPLE_SPACING = 1.0; // metres between centerline samples
+export const TRACK_SAMPLE_SPACING = 1.0; // meters between centerline samples

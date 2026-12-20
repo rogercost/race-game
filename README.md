@@ -107,7 +107,7 @@ units in [`src/physics.js`](src/physics.js) — no external physics engine is ne
 - **Forgiving runoff on top of DS6.** Off the asphalt, grip decay rises gently (×1.2), drive keeps 80%
   force, the engine scalar is capped at 24 m/s (~86 km/h) and a light extra drag slows you while
   kicking up dust. Running wide costs time but stays driveable without a reset. Each theme labels and
-  colours its own runoff (sand, dust, snow, pine needles, kerb, grass); press `R` if you do get stuck
+  colors its own runoff (sand, dust, snow, pine needles, curb, grass); press `R` if you do get stuck
   (the lap clock keeps running).
 - **Cosmetic suspension.** Body roll, brake dive, squat and wheel travel are light-weight visual
   read-outs layered over the planar DS6 model; the wheels stay planted and the body leans over them.
@@ -124,19 +124,19 @@ is framed beside the menu card.
 
 ## Features
 
-- **8 fully modelled themed worlds**, each built on a shared procedural scenery kit
+- **8 fully modeled themed worlds**, each built on a shared procedural scenery kit
   ([`src/worldKit.js`](src/worldKit.js)): organic landmass + cliff bands, themed backdrop, instanced
   scatter (trees, bushes, crops, crops rows, rocks, flowers), hero buildings and animated landmarks
   (lighthouse beams, boats, gulls, gondola, windmill, Ferris wheel, fountain, airplane taxiing, ducks,
   campfire, tumbleweeds and more).
 - Handcrafted low-poly circuits (915–1,057 m) with themed asphalt, runoff, barrier patterns, start
   checker and bunting gate, all validated for minimum corner radius and self-clearance.
-- Low-poly pale-mint retro wedge coupe modelled after the Unreal reference car: clean low two-door
+- Low-poly pale-mint retro wedge coupe modeled after the Unreal reference car: clean low two-door
   body with a lower, sleeker black roof and one large opaque black side-glass/hatch sail per side (no
   B-pillar), rectangular lamps in black housings, blank white front plate, black bumper openings and
-  beltline trim, amber corner/side markers, thick angular black wheel-arch lips, tinted windscreen
-  over two taupe seats and a steering wheel, tuck-in pale grey dish wheels on black tyres and a modest
-  body-colour rear spoiler over a body-coloured rear bumper. Body roll, dive and squat are cosmetic
+  beltline trim, amber corner/side markers, thick angular black wheel-arch lips, tinted windshield
+  over two taupe seats and a steering wheel, tuck-in pale gray dish wheels on black tires and a modest
+  body-color rear spoiler over a body-colored rear bumper. Body roll, dive and squat are cosmetic
   suspension read-outs over the DS6 physics.
 - Full hot-lap kit **per track**: 20 Hz ghost recording, translucent ghost car, live delta by track
   progress, best lap + attempt history in `localStorage`, results screen with “New Best” badge.
@@ -150,7 +150,7 @@ is framed beside the menu card.
   on sand) and dust plumes when running wide.
 - Pause menu, HUD reset, keyboard shortcuts with managed focus, responsive touch HUD for phone
   portrait and landscape, scrollable menu/leaderboard layout.
-- Procedural WebAudio: engine hum pitched to speed and throttle, layered tyre squeal/scrub driven by slip
+- Procedural WebAudio: engine hum pitched to speed and throttle, layered tire squeal/scrub driven by slip
   and speed (noise-excited tread resonances, rubber grind, abrasion hiss, chaotic flutter and onset
   chirps), runoff rumble, wind, ocean ambience, countdown beeps, finish chime, barrier thud, and a
   generated chill synth / lo-fi music loop. No audio files are loaded.
@@ -182,7 +182,7 @@ src/
     city.js           Metro Grand Prix — city circuit, palette and scenery
     farms.js          Barnyard Bend — farm circuit, palette and scenery
     airport.js        Runway Rush — airport circuit, palette and scenery
-  leaderboard.js      Per-track top-10 leaderboards, driver-name persistence, sanitising
+  leaderboard.js      Per-track top-10 leaderboards, driver-name persistence, sanitizing
   carModel.js         Procedural retro wedge coupe + ghost material variant
   camera.js           Rotating chase camera, themed menu framing, speed zoom, impact shake
   effects.js          Skid-mark ring buffer, low-poly smoke and runoff/dust particle pools
@@ -240,7 +240,7 @@ session and never throws.
   FOV and their speed scaling; per-track `camera: { menuFocus, menuRadius, menuHeight }` frames the
   menu preview.
 - **Leaderboards:** `src/leaderboard.js` controls the top-10 size (`MAX_ENTRIES`), name length and
-  sanitising.
+  sanitizing.
 - **Dev hook:** `window.__game` exposes the running `Game` instance for inspection in DevTools
   (`game.selectTrack('desert')`, `game.currentDef`, `game.track`, etc.).
 
@@ -301,8 +301,8 @@ text, stored only in this browser — there is no online server or verification)
   pressing Start/Enter); headless/automated browsers may not produce audible output.
 - The DS6-derived handling is tuned for digital keyboard/touch input where quick steering taps are
   the finesse: no assistance or ABS, and holding full lock spins the car. It does not simulate an
-  H-pattern gearbox, clutch, tyre temperature, weight transfer physics or damage.
+  H-pattern gearbox, clutch, tire temperature, weight transfer physics or damage.
 - Low-FPS situations are handled by catching up fixed 120 Hz steps (down to roughly 10 fps real time);
   below that, simulation slows rather than teleporting.
-- Leaderboards are per-browser/local only (no cloud sync); names are sanitised and HTML-escaped when
+- Leaderboards are per-browser/local only (no cloud sync); names are sanitized and HTML-escaped when
   rendered.

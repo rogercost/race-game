@@ -1,6 +1,6 @@
 // Cactus Canyon — Desert circuit.
 //
-// Layout (metres on the XZ plane, x right / z down on the minimap):
+// Layout (meters on the XZ plane, x right / z down on the minimap):
 //   • Start/finish on the 64 m canyon straight along the top (z ≈ -120, eastbound).
 //   • Fast right-hand T1 sweeper (r ≈ 56) drops south onto the right-hand straight,
 //     then a long flowing left sweeper feeds the saguaro esses (R/L kinks).
@@ -213,7 +213,7 @@ function buildDesertWorld(track, kit) {
     return g;
   }
 
-  // Assign per-face vertex colours based on face normal (up faces = top colour, sides = mid, undersides = dark).
+  // Assign per-face vertex colors based on face normal (up faces = top color, sides = mid, undersides = dark).
   function paintFaces(geo, { top, mid, dark, seed = 1, topNy = 0.55, darkNy = -0.25 }) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     const pos = g.attributes.position;
@@ -299,7 +299,7 @@ function buildDesertWorld(track, kit) {
     }
   }
 
-  // Two-colour pennant extending along +x from origin (attach to a pivot at the pole top).
+  // Two-color pennant extending along +x from origin (attach to a pivot at the pole top).
   function createFlagMesh(colorA, colorB, w = 1.5, h = 0.82) {
     const pos = [], col = [];
     const cA = new THREE.Color(colorA), cB = new THREE.Color(colorB);
@@ -420,7 +420,7 @@ function buildDesertWorld(track, kit) {
     const CREAM = '#f4e4c3';
     const WARM = '#ffd98a';
 
-    // ---- Main two-storey pueblo (centre -7, -4) ----
+    // ---- Main two-story pueblo (center -7, -4) ----
     const A = { x: -7, z: -4 };
     b.box(11.4, 0.5, 7.9, TRIM, A.x, 0.25, A.z);
     b.box(11, 4.4, 7.5, ADOBE, A.x, 2.7, A.z);
@@ -458,7 +458,7 @@ function buildDesertWorld(track, kit) {
     // ladder to the roof
     addLadder(b, -3.25, 0.15, 0.62, -3.25, 5.62, -0.42, 0.78, 7, WOOD, WOOD_D);
 
-    // ---- Adobe house B with striped awning (centre 10.5, -6) ----
+    // ---- Adobe house B with striped awning (center 10.5, -6) ----
     const B = { x: 10.5, z: -6 };
     b.box(7.9, 0.42, 5.6, TRIM, B.x, 0.21, B.z);
     b.box(7.5, 3.2, 5.2, ADOBE_L, B.x, 2.02, B.z);
@@ -483,7 +483,7 @@ function buildDesertWorld(track, kit) {
     b.box(0.64, 0.64, 0.64, '#b98558', 10.15, 0.34, -2.45, 0, 0.55, 0);
     b.box(0.58, 0.58, 0.58, '#c7915f', 9.42, 1.12, -2.12, 0, -0.15, 0);
 
-    // ---- Watchtower (centre 7, 11.5) ----
+    // ---- Watchtower (center 7, 11.5) ----
     const T = { x: 7, z: 11.5 };
     b.box(5.4, 0.55, 5.4, TRIM, T.x, 0.275, T.z);
     b.box(4.4, 4.4, 4.4, ADOBE, T.x, 2.75, T.z);
@@ -523,7 +523,7 @@ function buildDesertWorld(track, kit) {
     stall(-2.2, 8.6, TEAL, CREAM, [{ kind: 'box', color: '#e0a33a' }, { kind: 'pot', color: TERRA }, { kind: 'box', color: '#7fae8a' }, { kind: 'tall', color: '#2f6f7a' }]);
     stall(-13.6, 6.4, TERRA, CREAM, [{ kind: 'pot', color: '#d18a58' }, { kind: 'box', color: '#c9583a' }, { kind: 'tall', color: '#e0a33a' }]);
 
-    // ---- Plaza well (centre -1.5, 1.5) ----
+    // ---- Plaza well (center -1.5, 1.5) ----
     b.cyl(1.5, 1.62, 0.85, 9, '#cdb08a', -1.5, 0.42, 1.5);
     b.cyl(1.18, 1.18, 0.12, 9, '#2f4a4a', -1.5, 0.86, 1.5);
     b.beam(-2.6, 0.8, 1.5, -2.6, 3.1, 1.5, 0.15, WOOD);
@@ -533,7 +533,7 @@ function buildDesertWorld(track, kit) {
     b.box(0.98, 0.09, 2.7, '#b34d33', -1.08, 3.28, 1.5, 0, 0, -0.62);
     b.cyl(0.26, 0.21, 0.36, 7, '#8a5a3a', -1.2, 0.98, 2.1);
 
-    // ---- Entry gateway (centre 0.5, 16.5) ----
+    // ---- Entry gateway (center 0.5, 16.5) ----
     for (const px of [-2.0, 3.0]) {
       b.box(1.35, 0.5, 1.35, TRIM, px, 0.25, 16.5);
       b.box(1.05, 3.0, 1.05, ADOBE, px, 2.0, 16.5);

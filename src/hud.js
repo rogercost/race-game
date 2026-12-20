@@ -95,7 +95,7 @@ class Minimap {
       ctx.fill();
     }
 
-    // Circuit: sand shoulder underneath, then asphalt, then dashed centre.
+    // Circuit: sand shoulder underneath, then asphalt, then dashed center.
     ctx.beginPath();
     this.trackPts.forEach((p, i) => {
       const [x, y] = this._mapPoint(p.x, p.z, cosY, sinY);

@@ -1,7 +1,7 @@
-// Procedural WebAudio: engine, tyres, sand, wind, ocean ambience, UI/world SFX
+// Procedural WebAudio: engine, tires, sand, wind, ocean ambience, UI/world SFX
 // and a generated chill synth / lo-fi music loop. No audio files.
 
-import { CAR } from './physics.js';
+import { CAR, hardTurnAmount } from './physics.js';
 
 const STEP_DUR = 60 / 76 / 2; // 8th note at 76 BPM
 const SWING = 0.052;
@@ -40,22 +40,21 @@ function clamp(v, lo, hi) {
 }
 
 /**
- * Map car telemetry to tyre-sound synth parameters.
- * Lateral slip speed sets energy; slip angle gates squeal (a tyre at a small
- * angle scrubs, a tyre at a big angle squeals); speed raises amplitude/pitch;
+ * Map car telemetry to tire-sound synth parameters.
+ * Only a hard turn/slide triggers squeal (lateral slip speed supplies energy,
+ * slip angle gates it off for gentle cornering); speed raises amplitude/pitch;
  * hard braking adds a longitudinal lockup scrub layer.
  */
 export function tireMixForCar(car) {
   const speed = Math.max(0, car?.speed || 0);
   const slip = Math.max(0, car?.slip || 0);
-  const slipAngle = Math.max(0, car?.slipAngle || 0);
   const onRoad = !!car?.onRoad;
   const speedN = clamp(speed / CAR.maxSpeed, 0, 1);
 
   const slideSpeedK = clamp((slip - 1.6) / 7.0, 0, 1);
-  const slideAngleK = clamp((slipAngle - 0.10) / 0.55, 0, 1);
-  const squealK = Math.pow(slideSpeedK, 0.85) * (0.30 + 0.70 * Math.pow(slideAngleK, 0.8));
-  // Tyre/road sound power scales steeply with speed; keep low-speed slides audible.
+  const hardTurnK = hardTurnAmount(car);
+  const squealK = Math.pow(slideSpeedK, 0.85) * Math.pow(hardTurnK, 0.8);
+  // Tire/road sound power scales steeply with speed; keep low-speed slides audible.
   const speedEnergy = 0.18 + 0.82 * Math.pow(clamp(speed / 36, 0, 1), 0.75);
   const brakeInput = clamp(((car?.brake || 0) - 0.35) / 0.65, 0, 1);
   const brakeScrub = onRoad ? brakeInput * clamp((speed - 3) / 15, 0, 1) * 0.8 : 0;
@@ -239,7 +238,7 @@ export class AudioEngine {
     this.engOsc1.start();
     this.engOsc2.start();
 
-    // --- Tyre squeal, sand rumble, wind ------------------------------------
+    // --- Tire squeal, sand rumble, wind ------------------------------------
     this._setupTireAudio();
 
     // Off-road slides (grass, snow, dirt) use pure band-passed noise hiss.
@@ -256,11 +255,11 @@ export class AudioEngine {
   }
 
   /**
-   * Asphalt tyre sound, built from first principles rather than as a synth tone:
+   * Asphalt tire sound, built from first principles rather than as a synth tone:
    *
    *  - Contact vibration is broadband stick-slip excitation, not a clean pitch.
    *    Two detuned wheel voices push noise through narrow resonant bands around
-   *    the tyre tread/pipe modes (~0.8-1.3 kHz) and the horn-effect sheen
+   *    the tire tread/pipe modes (~0.8-1.3 kHz) and the horn-effect sheen
    *    (~2-3.5 kHz), with only a quiet harmonic core for definition.
    *  - The contact patch is chaotic: amplitude flutter and pitch waver are
    *    driven by smooth random control signals (~4-30 Hz), not pure sine LFOs.
@@ -333,7 +332,7 @@ export class AudioEngine {
       });
       src.start(0, def.offset);
 
-      // Quiet tonal core so the resonant noise keeps a recognisable pitch.
+      // Quiet tonal core so the resonant noise keeps a recognizable pitch.
       const osc = ctx.createOscillator();
       osc.setPeriodicWave(squealWave);
       osc.frequency.value = 1000 * def.detune;
@@ -818,7 +817,7 @@ export class AudioEngine {
     this.engFilter.frequency.setTargetAtTime(engFilterFreq, now, 0.06);
     this.engGain.gain.setTargetAtTime(engineTarget, now, 0.08);
 
-    // --- Tyre layers -------------------------------------------------------
+    // --- Tire layers -------------------------------------------------------
     this.squealGain.gain.setTargetAtTime(tireMix.squeal, now, 0.04);
     this.grindGain.gain.setTargetAtTime(tireMix.grind, now, 0.045);
     this.hissGain.gain.setTargetAtTime(tireMix.hiss, now, 0.045);

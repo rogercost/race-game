@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hardTurnAmount } from './physics.js';
 
 const SKID_Y = 0.047;
 const SKID_WIDTH_MIN = 0.22;
@@ -60,10 +61,10 @@ function offroadTrackColor(def) {
   }
   const [r, g, b] = hexToRgb(p.track?.runoffB || p.track?.runoffA || '#8b6b48');
   if (label.includes('SNOW')) {
-    // Cool, shadowed snow blue-grey.
+    // Cool, shadowed snow blue-gray.
     return new THREE.Color(rgbToHex(r * 0.64, g * 0.68, b * 0.74));
   }
-  // Sand, dust, pine needles and kerbs: a darker tone of the visible runoff.
+  // Sand, dust, pine needles and curbs: a darker tone of the visible runoff.
   return new THREE.Color(rgbToHex(r * 0.64, g * 0.62, b * 0.6));
 }
 
@@ -76,7 +77,7 @@ export class Effects {
     this.smoke = makePuffPool(scene, 90, '#f8f4ea', 0.72);
     this.dust = makePuffPool(scene, 30, '#ecd8a9', 0.8);
 
-    // Skid marks as a ring of coloured quads in one dynamic mesh.
+    // Skid marks as a ring of colored quads in one dynamic mesh.
     this.skidPositions = new Float32Array(MAX_SKID_SEGMENTS * 18);
     this.skidColors = new Float32Array(MAX_SKID_SEGMENTS * 18);
     const geo = new THREE.BufferGeometry();
@@ -89,6 +90,7 @@ export class Effects {
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
+      side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -174,7 +176,7 @@ export class Effects {
   }
 
   _skidSegment(trail, cx, cy, cz, dx, dz, width, color) {
-    // Perpendicular in the ground plane.
+    // (dx, dz) is the car's forward axis; its perpendicular is the tire width.
     const half = width / 2;
     const px = -dz * half;
     const pz = dx * half;
@@ -202,13 +204,14 @@ export class Effects {
     const o = slot * 18;
     const p = this.skidPositions;
     const c = this.skidColors;
+    // Wound counter-clockwise from above so the quads face up (+Y).
     const quad = [
       trail.lx, trail.ly, trail.lz,
+      R.x, cy, R.z,
       trail.rx, trail.ry, trail.rz,
-      R.x, cy, R.z,
       trail.lx, trail.ly, trail.lz,
-      R.x, cy, R.z,
       L.x, cy, L.z,
+      R.x, cy, R.z,
     ];
     p.set(quad, o);
     for (let k = 0; k < 6; k++) {
@@ -268,8 +271,8 @@ export class Effects {
     if (!car) return;
 
     const speed = car.speed;
-    const rightX = -Math.cos(car.heading);
-    const rightZ = Math.sin(car.heading);
+    const forwardX = Math.sin(car.heading);
+    const forwardZ = Math.cos(car.heading);
     const onRoad = car.onRoad;
 
     // How hard is the car turning / sliding? Drives smoke amount and mark strength.
@@ -299,15 +302,15 @@ export class Effects {
         for (let w = 0; w < 2; w++) {
           const lx = w === 0 ? 0.82 : -0.82;
           const wp = this._wheelWorld(car, lx, -1.2);
-          this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, rightX, rightZ, width, this._skidColor);
+          this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, forwardX, forwardZ, width, this._skidColor);
         }
       } else {
         this.skidTrails[0].active = false;
         this.skidTrails[1].active = false;
       }
 
-      // --- Tire smoke: only billows when turning very hard -------------------
-      const smokeK = clamp((turnIntensity - 0.5) / 0.5, 0, 1);
+      // --- Tire smoke: only billows on a hard turn / slide -------------------
+      const smokeK = hardTurnAmount(car);
       if (speed > 4 && smokeK > 0) {
         this.smokeTimer -= dt;
         if (this.smokeTimer <= 0) {
@@ -343,7 +346,7 @@ export class Effects {
         for (let w = 0; w < 2; w++) {
           const lx = w === 0 ? 0.82 : -0.82;
           const wp = this._wheelWorld(car, lx, -1.2);
-          this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, rightX, rightZ, width, this._skidColor);
+          this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, forwardX, forwardZ, width, this._skidColor);
         }
       } else {
         this.skidTrails[0].active = false;

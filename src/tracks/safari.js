@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // ---------------------------------------------------------------------------
 // Savanna Sprint — handcrafted circuit data.
-// Clockwise safari circuit (~1008 m, centre ~(0,0), extents within +-150 m):
+// Clockwise safari circuit (~1008 m, center ~(0,0), extents within +-150 m):
 //   start/finish long savanna straight (east, ~140 m) -> fast T1 sweeper (right)
 //   -> short straight -> tight left/right chicane -> short straight
 //   -> tight hairpin (right, 180 deg) -> short straight -> left sweeper
@@ -156,7 +156,7 @@ function addFan(pos, col, { cx, cz, rx, rz, segs, y, color, rng, jitter = 0.1, s
     const a = pts[k];
     const b = pts[(k + 1) % segs];
     const cc = base.clone().multiplyScalar(1 - shade * 0.5 + rng() * shade);
-    // Winding: centre -> next -> current so the face normal points +Y.
+    // Winding: center -> next -> current so the face normal points +Y.
     pos.push(cx, y, cz, b[0], b[1], b[2], a[0], a[1], a[2]);
     col.push(cc.r, cc.g, cc.b, cc.r, cc.g, cc.b, cc.r, cc.g, cc.b);
   }
@@ -819,7 +819,7 @@ function buildSafariWorld(track, kit) {
   giraffeDefs.forEach((a) => avoidZones.push({ x: a.x, z: a.z, r: 3.2 }));
   zebraDefs.forEach((a) => avoidZones.push({ x: a.x, z: a.z, r: 2.6 }));
 
-  // --- Ground colour patches, dirt pads ------------------------------------
+  // --- Ground color patches, dirt pads ------------------------------------
   {
     const pos = [];
     const col = [];
@@ -828,7 +828,7 @@ function buildSafariWorld(track, kit) {
     addFan(pos, col, { cx: CAMP.x, cz: CAMP.z, rx: 25.2, rz: 24.6, segs: 18, y: 0.014, color: '#b58a59', rng: pr, jitter: 0.06, shade: 0.08 });
     addFan(pos, col, { cx: KOPJE.x, cz: KOPJE.z, rx: 15.5, rz: 14.5, segs: 14, y: 0.015, color: '#b29066', rng: pr, jitter: 0.1, shade: 0.1 });
     addFan(pos, col, { cx: KOPJE2.x, cz: KOPJE2.z, rx: 9.5, rz: 9.0, segs: 12, y: 0.015, color: '#b29066', rng: pr, jitter: 0.1, shade: 0.1 });
-    // Dry grass colour drifts
+    // Dry grass color drifts
     const tones = ['#b89b50', '#a9944b', '#cfb266', '#9c9448', '#c2a457', '#8f924c', '#b08a4a'];
     const { placePoint } = kit.placement(land.coast, avoidZones);
     for (let i = 0; i < 46; i++) {

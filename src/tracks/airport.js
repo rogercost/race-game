@@ -1,6 +1,6 @@
 // Runway Rush — Airport circuit.
 //
-// Layout (metres on the XZ plane, x right / z down on the minimap):
+// Layout (meters on the XZ plane, x right / z down on the minimap):
 //   • Start/finish on the long runway straight (z = +52, eastbound, 265 m).
 //   • Fast 52 m-radius sweepers at both ends (east reaches x ≈ 182, west x ≈ -187).
 //   • North straight westbound interrupted by an apron chicane:
@@ -19,7 +19,7 @@ export default {
   controlPoints: [
     // Main runway straight (start/finish, eastbound)
     [-110, 52], [-86, 52], [-62, 52], [-38, 52], [-14, 52], [10, 52], [34, 52], [58, 52], [82, 52], [106, 52],
-    // East sweeper (r = 52, centre 130, 0)
+    // East sweeper (r = 52, center 130, 0)
     [143.46, 50.23], [156, 45.03], [166.77, 36.77], [175.03, 26], [180.23, 13.46], [182, 0],
     [180.23, -13.46], [175.03, -26], [166.77, -36.77], [156, -45.03], [143.46, -50.23],
     // North straight westbound
@@ -32,7 +32,7 @@ export default {
     [-1.27, -34.03], [-4.97, -41.28], [-10.72, -47.03], [-17.97, -50.73],
     // North straight westbound
     [-44.17, -52], [-62.33, -52], [-80.5, -52], [-98.67, -52], [-116.83, -52],
-    // West sweeper (r = 52, centre -135, 0)
+    // West sweeper (r = 52, center -135, 0)
     [-148.46, -50.23], [-161, -45.03], [-171.77, -36.77], [-180.03, -26], [-185.23, -13.46], [-187, 0],
     [-185.23, 13.46], [-180.03, 26], [-171.77, 36.77], [-161, 45.03], [-148.46, 50.23],
   ],
@@ -151,11 +151,11 @@ function buildAirportWorld(track, kit) {
   const YEL = '#f4c22e';
   const WHT = '#f4f6f2';
 
-  /** Hand-placed hero: verify distance from the racing centreline before adding. */
+  /** Hand-placed hero: verify distance from the racing centerline before adding. */
   function placeHero(obj, x, z, minClear, footprint = 0) {
     const d = kit.distToCenterline(track, x, z);
     if (d - footprint < minClear) {
-      console.warn(`[airport] "${obj.name}" is ${(d - footprint).toFixed(1)} m from the centreline (wanted ${minClear} m)`);
+      console.warn(`[airport] "${obj.name}" is ${(d - footprint).toFixed(1)} m from the centerline (wanted ${minClear} m)`);
     }
     obj.position.set(x, 0, z);
     kit.group.add(obj);
@@ -478,7 +478,7 @@ function buildAirportWorld(track, kit) {
     mark(x, -87.6, 0.14, 5.2, '#eef0ec');
     mark(x, -74.4, 0.14, 5.2, '#eef0ec');
   }
-  // Parallel runway/taxiway strip: edge lines, centre dashes, threshold keys, numbers.
+  // Parallel runway/taxiway strip: edge lines, center dashes, threshold keys, numbers.
   mark(-8, 79.95, 266, 0.22, WHT);
   mark(-8, 87.05, 266, 0.22, WHT);
   for (let x = -118; x <= 100; x += 9) mark(x, 83.5, 4.4, 0.32, YEL);
@@ -646,7 +646,7 @@ function buildAirportWorld(track, kit) {
       props.push({ x: cx - 0.2, y: 1.38, z: 24.8, w: 1.5, h: 0.8, d: 1.1, color: cartGoods[(k + 1) % cartGoods.length] });
       props.push({ x: cx + 0.95, y: 1.02, z: 24.8, w: 0.6, h: 0.5, d: 1.2, color: cartGoods[(k + 3) % cartGoods.length] });
     }
-    // Refuelling truck near stand A.
+    // Refueling truck near stand A.
     props.push({ x: -150.2, y: 0.82, z: 23.6, w: 5.4, h: 1.1, d: 2.2, ry: 0.25, color: '#333c46' });
     props.push({ x: -150.2, y: 1.62, z: 23.6, w: 3.5, h: 1.35, d: 2.1, ry: 0.25, color: '#f4c22e' });
     props.push({ x: -148.0, y: 1.5, z: 24.2, w: 1.5, h: 1.2, d: 2.0, ry: 0.25, color: '#f4f5f1' });
@@ -674,7 +674,7 @@ function buildAirportWorld(track, kit) {
     kit.group.add(taxiPlane);
   }
 
-  // Runway / taxiway edge lights and threshold lights (instanced, unlit colours).
+  // Runway / taxiway edge lights and threshold lights (instanced, unlit colors).
   for (let x = -142; x <= 122; x += 8) {
     const idx = Math.round((x + 142) / 8);
     const col = idx % 2 === 0 ? '#fff6cf' : '#ffe27a';

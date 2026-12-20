@@ -44,7 +44,7 @@ const DS6 = Object.freeze({
 });
 
 const MAX_SPEED = 48; // m/s (~173 km/h) — fast enough to make long straights fun
-// Pixels-per-metre so the DS6 top-speed scalar maps onto our 1 km circuits.
+// Pixels-per-meter so the DS6 top-speed scalar maps onto our 1 km circuits.
 const PIXELS_PER_METRE = ((DS6.topScalar / (1 - DS6.grip)) * DS6_FPS) / MAX_SPEED; // ≈ 12.86
 const ANGULAR_DECAY = -DS6_FPS * Math.log(DS6.angularFriction); // ≈ 3.161 /s
 const ANGULAR_STEADY = DS6.angularFriction / (1 - DS6.angularFriction); // 9
@@ -94,6 +94,24 @@ export const CAR = Object.freeze({
   // ---- Legacy aliases kept for tuning / tooling -----------------------------
   mass: 820,
 });
+
+// A "hard turn" for cosmetic feedback (smoke, tire squeal): the car must both
+// slide sideways and carry a real slip angle, so ordinary cornering stays quiet.
+export const HARD_TURN = Object.freeze({
+  slipStart: 2.5, // m/s lateral slip
+  slipFull: 7.0,
+  angleStart: 0.30, // rad slip angle (~17°)
+  angleFull: 0.62, // rad (~36°)
+});
+
+/** 0..1 measure of how hard the car is sliding through a turn. */
+export function hardTurnAmount(car) {
+  const slip = Math.max(0, Number(car?.slip) || 0);
+  const slipAngle = Math.max(0, Number(car?.slipAngle) || 0);
+  const slipK = clamp((slip - HARD_TURN.slipStart) / (HARD_TURN.slipFull - HARD_TURN.slipStart), 0, 1);
+  const angleK = clamp((slipAngle - HARD_TURN.angleStart) / (HARD_TURN.angleFull - HARD_TURN.angleStart), 0, 1);
+  return slipK * angleK;
+}
 
 let physicsReady = false;
 

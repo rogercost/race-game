@@ -644,7 +644,7 @@ function createSailboat(hullColor, sailColor, sailStripe) {
 function createGull() {
   const g = new THREE.Group();
   const white = new THREE.MeshLambertMaterial({ color: '#fbfbf6', flatShading: true, side: THREE.DoubleSide });
-  const grey = new THREE.MeshLambertMaterial({ color: '#b9c4cc', flatShading: true, side: THREE.DoubleSide });
+  const gray = new THREE.MeshLambertMaterial({ color: '#b9c4cc', flatShading: true, side: THREE.DoubleSide });
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.95, 5), white);
   body.geometry.rotateX(Math.PI / 2);
   g.add(body);
@@ -652,7 +652,7 @@ function createGull() {
   wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.22, 0, 0, -0.28, 0.95, 0.02, -0.08], 3));
   wingGeo.computeVertexNormals();
   const left = new THREE.Mesh(wingGeo, white);
-  const right = new THREE.Mesh(wingGeo.clone(), grey);
+  const right = new THREE.Mesh(wingGeo.clone(), gray);
   right.scale.x = -1;
   g.add(left, right);
   g.userData = { left, right };

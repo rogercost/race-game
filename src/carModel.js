@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-// Low-poly retro wedge coupe modelled after the second reference image:
+// Low-poly retro wedge coupe modeled after the second reference image:
 // pale mint-white two-door with a black roof and pillars, rectangular lamps in
 // black housings, blank white front plate, black bumper openings and beltline
-// trim, amber corner markers, a modest body-colour rear spoiler and black
-// tyres with pale grey dish wheels. Forward is local +Z, up is +Y, the driver's
+// trim, amber corner markers, a modest body-color rear spoiler and black
+// tires with pale gray dish wheels. Forward is local +Z, up is +Y, the driver's
 // left is local +X.
 
 const PALETTE = {
@@ -248,7 +248,7 @@ function mergeBodyMeshes(body) {
 }
 
 // ---------------------------------------------------------------------------
-// Wheels: black tyres with pale grey dish covers
+// Wheels: black tires with pale gray dish covers
 // ---------------------------------------------------------------------------
 
 function makeWheel(sideSign) {
@@ -434,7 +434,7 @@ export function createRoadster({ ghost = false } = {}) {
   }
 
   // --- Interior visible through the glass -----------------------------------
-  // Dashboard, centre console, two taupe seats with headrests, steering wheel.
+  // Dashboard, center console, two taupe seats with headrests, steering wheel.
   addBox(body, 1.16, 0.11, 0.34, interiorMat, 0, 0.885, 0.39);
   addBox(body, 0.18, 0.17, 0.72, carbonMidMat, 0, 0.9, -0.1);
   addBox(body, 1.08, 0.08, 0.18, interiorMat, 0, 0.86, -1.5); // rear parcel shelf
@@ -471,10 +471,10 @@ export function createRoadster({ ghost = false } = {}) {
     addBox(body, 0.17, 0.095, 0.095, trimMat, sx * 0.94, 0.905, 0.45, 0, sx * -0.24, 0);
   }
 
-  // --- Rear: body-colour spoiler, dark hatch trim, lamps, bumper, exhaust ---
+  // --- Rear: body-color spoiler, dark hatch trim, lamps, bumper, exhaust ---
   // Rear hatch glass edge / deck trim.
   addBox(body, 1.12, 0.04, 0.09, trimMat, 0, 0.915, -1.66);
-  // Low body-colour rear spoiler on two short black stanchions.
+  // Low body-color rear spoiler on two short black stanchions.
   for (const sx of [-1, 1]) {
     addBox(body, 0.08, 0.12, 0.13, carbonMat, sx * 0.53, 0.925, -1.94);
   }

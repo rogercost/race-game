@@ -3,11 +3,11 @@ import { MIN_FROM_TRACK, flatMat, pushTri, finishGeo, lerp } from '../worldKit.j
 
 const TAU = Math.PI * 2;
 
-// Control points for the closed centripetal Catmull-Rom centreline.
+// Control points for the closed centripetal Catmull-Rom centerline.
 // Layout: start/finish straight (east, bottom) -> T1 90° left -> north straight ->
 // tight R/L chicane through the farmyard gate -> long north straight -> T2 90° left ->
 // flowing top S-sweepers -> T3 90° left -> west straight -> gentle west S-bend ->
-// T4 90° left back onto the main straight. Roughly centred on (0, 0), ±133 m extent.
+// T4 90° left back onto the main straight. Roughly centered on (0, 0), ±133 m extent.
 const CONTROL_POINTS = [
   [-28, 133],
   [-2.25, 133],
@@ -401,7 +401,7 @@ function createTractor() {
   const green = '#3f7d3f';
   const greenDark = '#2f6332';
   const yellow = '#e6b84a';
-  const tyre = '#2c2b29';
+  const tire = '#2c2b29';
   const glass = '#9fc3cf';
 
   // Chassis + hood (facing +X).
@@ -423,10 +423,10 @@ function createTractor() {
   cyl(g, 0.14, 0.14, 0.14, 6, '#4a4a48', 1.5, 3.7, 0.42);
   // Rear wheels (big) + yellow hubs.
   for (const side of [-1, 1]) {
-    cyl(g, 1.2, 1.2, 0.58, 12, tyre, -0.85, 1.2, side * 1.02, { rx: Math.PI / 2 });
+    cyl(g, 1.2, 1.2, 0.58, 12, tire, -0.85, 1.2, side * 1.02, { rx: Math.PI / 2 });
     cyl(g, 0.58, 0.58, 0.62, 10, yellow, -0.85, 1.2, side * 1.04, { rx: Math.PI / 2 });
     // Front wheels (small).
-    cyl(g, 0.7, 0.7, 0.42, 10, tyre, 1.55, 0.7, side * 0.86, { rx: Math.PI / 2 });
+    cyl(g, 0.7, 0.7, 0.42, 10, tire, 1.55, 0.7, side * 0.86, { rx: Math.PI / 2 });
     cyl(g, 0.32, 0.32, 0.46, 8, yellow, 1.55, 0.7, side * 0.88, { rx: Math.PI / 2 });
   }
   // Seat.
@@ -861,7 +861,7 @@ export default {
     const handFields = [
       { type: 'corn', x: 56, z: -34, w: 38, d: 34, rot: 0 },
       { type: 'wheat', x: -61, z: 36, w: 40, d: 36, rot: 0 },
-      { type: 'plough', x: -2, z: 63, w: 30, d: 32, rot: 0 },
+      { type: 'plow', x: -2, z: 63, w: 30, d: 32, rot: 0 },
       { type: 'wheat', x: -24, z: -52, w: 24, d: 22, rot: 0 },
     ];
     for (const f of handFields) {
@@ -869,11 +869,11 @@ export default {
     }
     // Auto-placed strip fields along the outer farmland ring, aligned to the nearby track heading.
     const autoSpecs = [
-      { type: 'plough', w: 24, d: 10 },
+      { type: 'plow', w: 24, d: 10 },
       { type: 'wheat', w: 26, d: 11 },
       { type: 'corn', w: 24, d: 10 },
       { type: 'wheat', w: 22, d: 10 },
-      { type: 'plough', w: 20, d: 9 },
+      { type: 'plow', w: 20, d: 9 },
       { type: 'corn', w: 20, d: 9 },
     ];
     for (const spec of autoSpecs) {
@@ -892,9 +892,9 @@ export default {
     const FIELD_STYLE = {
       wheat: { base: '#b8913f', rim: '#6f5638', step: 1.55, thick: 0.95, h: 0.46, colors: ['#e3bd4e', '#d9ae3f', '#edc95e', '#dfb648'] },
       corn: { base: '#6b5537', rim: '#5c4933', step: 1.75, thick: 0.62, h: 0.86, colors: ['#3f7e3a', '#4a8c42', '#356d33', '#529648'] },
-      plough: { base: '#6f4b2e', rim: '#58402c', step: 1.35, thick: 0.64, h: 0.26, colors: ['#8c633d', '#7d5734', '#9a7148', '#845c38'] },
+      plow: { base: '#6f4b2e', rim: '#58402c', step: 1.35, thick: 0.64, h: 0.26, colors: ['#8c633d', '#7d5734', '#9a7148', '#845c38'] },
     };
-    const rowItems = { wheat: [], corn: [], plough: [] };
+    const rowItems = { wheat: [], corn: [], plow: [] };
     for (const f of fields) {
       const st = FIELD_STYLE[f.type];
       addQuadXZ(gPos, gCol, f.x, f.z, f.w + 1.5, f.d + 1.5, f.rot, 0.012, st.rim);
@@ -916,7 +916,7 @@ export default {
       }
     }
     const rowGeo = new THREE.BoxGeometry(1, 1, 1);
-    for (const type of ['wheat', 'corn', 'plough']) {
+    for (const type of ['wheat', 'corn', 'plow']) {
       if (!rowItems[type].length) continue;
       group.add(makeInstanced(rowGeo, rowItems[type], { name: `crop-rows-${type}` }));
     }
@@ -1085,7 +1085,7 @@ export default {
       addTree(x, z, s, 'wild');
     }
 
-    // ---- 9. Sunflower patches (instanced stems, petals, centres) ------------
+    // ---- 9. Sunflower patches (instanced stems, petals, centers) ------------
     const stemItems = [];
     const petalItems = [];
     const centerItems = [];
@@ -1119,7 +1119,7 @@ export default {
       stemGeo.translate(0, 0.5, 0);
       group.add(makeInstanced(stemGeo, stemItems, { name: 'sunflower-stems' }));
       group.add(makeInstanced(new THREE.CylinderGeometry(0.5, 0.44, 0.1, 9), petalItems, { name: 'sunflower-petals' }));
-      group.add(makeInstanced(new THREE.CylinderGeometry(0.24, 0.24, 0.13, 8), centerItems, { name: 'sunflower-centres' }));
+      group.add(makeInstanced(new THREE.CylinderGeometry(0.24, 0.24, 0.13, 8), centerItems, { name: 'sunflower-centers' }));
     }
 
     // ---- 10. Scatter props via kit.placement (outside the track corridor) ---
