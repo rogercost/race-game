@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import {
   loadLeaderboard,
   addLeaderboardEntry,
+  cacheLeaderboard,
   loadPlayerName,
   savePlayerName,
   sanitizeName,
   rankForTime,
+  fetchGlobalLeaderboard,
+  submitGlobalLeaderboardEntry,
+  syncGlobalLeaderboard,
+  refreshGlobalLeaderboard,
   DEFAULT_NAME,
 } from '../src/leaderboard.js';
 
@@ -86,4 +91,120 @@ test('invalid times are ignored and storage failures are silent', () => {
   assert.doesNotThrow(() => loadLeaderboard('farms'));
   assert.doesNotThrow(() => savePlayerName('Y'));
   assert.doesNotThrow(() => loadPlayerName());
+});
+
+function jsonResponse(data, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() { return data; },
+  };
+}
+
+test('refreshGlobalLeaderboard fetches, sanitizes, sorts and caches remote entries', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return jsonResponse({
+      entries: [
+        { id: 'b', name: '  Bob  ', time: 41.23456, date: '2026-01-02T00:00:00.000Z' },
+        { id: 'a', name: 'Alice', time: 39.1, date: '2026-01-01T00:00:00.000Z' },
+        { id: 'bad', name: 'X', time: -1 },
+      ],
+    });
+  };
+  const entries = await refreshGlobalLeaderboard('desert', { fetchImpl });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/leaderboards/desert');
+  assert.equal(calls[0].options.method, 'GET');
+  assert.deepEqual(entries.map((e) => e.name), ['Alice', 'Bob']);
+  assert.deepEqual(entries.map((e) => e.time), [39.1, 41.235]);
+  assert.ok(entries.every((e) => e.synced === true));
+  const cached = loadLeaderboard('desert');
+  assert.deepEqual(cached.map((e) => e.id), ['a', 'b']);
+  assert.ok(cached.every((e) => e.synced === true));
+
+  const direct = await fetchGlobalLeaderboard('safari', { fetchImpl });
+  assert.equal(calls[1].url, '/api/leaderboards/safari');
+  assert.equal(direct[0].name, 'Alice');
+});
+
+test('refreshGlobalLeaderboard uploads unsynced local entries via /sync', async () => {
+  const legacy = addLeaderboardEntry('city', { name: 'Local', time: 55.5 });
+  assert.equal(legacy.entry.synced, false);
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return jsonResponse({
+      entries: [
+        { id: legacy.entry.id, name: 'Local', time: 55.5, date: legacy.entry.date },
+        { id: 'r1', name: 'Remote', time: 48.0, date: '2026-01-03T00:00:00.000Z' },
+      ],
+    });
+  };
+  const entries = await refreshGlobalLeaderboard('city', { fetchImpl });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/leaderboards/city/sync');
+  assert.equal(calls[0].options.method, 'POST');
+  const body = JSON.parse(calls[0].options.body);
+  assert.equal(body.entries.length, 1);
+  assert.equal(body.entries[0].id, legacy.entry.id);
+  assert.deepEqual(entries.map((e) => e.name), ['Remote', 'Local']);
+  assert.ok(loadLeaderboard('city').every((e) => e.synced === true));
+
+  // A follow-up refresh uses GET now that everything is synced.
+  const fetchImpl2 = async (url, options) => {
+    calls.push({ url, options });
+    return jsonResponse({ entries: [] });
+  };
+  await refreshGlobalLeaderboard('city', { fetchImpl: fetchImpl2 });
+  assert.equal(calls[1].url, '/api/leaderboards/city');
+  assert.equal(calls[1].options.method, 'GET');
+});
+
+test('submitGlobalLeaderboardEntry posts sanitized run and parses rank/entry', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return jsonResponse({
+      entries: [{ id: 'e1', name: 'Speedy', time: 38.5, date: '2026-01-04T00:00:00.000Z' }],
+      rank: 1,
+      entry: { id: 'e1', name: 'Speedy', time: 38.5, date: '2026-01-04T00:00:00.000Z' },
+    });
+  };
+  const result = await submitGlobalLeaderboardEntry('pine', { name: '  Speedy  ', time: 38.5004 }, { fetchImpl });
+  assert.equal(calls[0].url, '/api/leaderboards/pine');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].options.body), { name: 'Speedy', time: 38.5004 });
+  assert.equal(result.rank, 1);
+  assert.equal(result.entry.id, 'e1');
+  assert.equal(result.entries[0].name, 'Speedy');
+
+  await assert.rejects(() => submitGlobalLeaderboardEntry('pine', { name: 'X', time: 1 }, {
+    fetchImpl: async () => jsonResponse({ error: 'nope' }, 500),
+  }));
+});
+
+test('syncGlobalLeaderboard sends only valid entries and cacheLeaderboard keeps top 10', async () => {
+  let sent = null;
+  const fetchImpl = async (url, options) => {
+    sent = JSON.parse(options.body);
+    return jsonResponse({
+      entries: Array.from({ length: 12 }, (_, i) => ({
+        id: `id${i}`, name: `P${i}`, time: 20 + i, date: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+      })),
+    });
+  };
+  const entries = await syncGlobalLeaderboard('farms', [
+    { id: 'local1', name: ' A ', time: 30, date: '2026-01-01T00:00:00.000Z' },
+    { id: 'local2', name: 'B', time: NaN },
+  ], { fetchImpl });
+  assert.equal(sent.entries.length, 1);
+  assert.equal(sent.entries[0].name, 'A');
+  assert.equal(entries.length, 10);
+
+  cacheLeaderboard('farms', Array.from({ length: 12 }, (_, i) => ({
+    id: `c${i}`, name: `C${i}`, time: 10 + i,
+  })));
+  assert.equal(loadLeaderboard('farms').length, 10);
 });

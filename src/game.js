@@ -11,6 +11,9 @@ import {
   savePlayerName,
   loadLeaderboard,
   addLeaderboardEntry,
+  refreshGlobalLeaderboard,
+  submitGlobalLeaderboardEntry,
+  cacheLeaderboard,
   sanitizeName,
   MAX_NAME_LENGTH,
   DEFAULT_NAME,
@@ -58,6 +61,7 @@ export class Game {
     this.prevBestTime = null;
     this.runTopSpeed = 0;
     this.results = null;
+    this._leaderboardReq = 0;
     this.playerName = loadPlayerName();
     this._sunWide = null;
     this.trackMesh = null;
@@ -523,9 +527,48 @@ export class Game {
     this._renderLeaderboard($('menu-leaderboard'), loadLeaderboard(def.id), {
       emptyText: 'No times yet — be the first on the board!',
     });
+    this._refreshGlobalLeaderboard(def.id);
 
     const input = $('player-name');
     if (input && document.activeElement !== input) input.value = this.playerName || '';
+  }
+
+  _refreshGlobalLeaderboard(trackId) {
+    const req = ++this._leaderboardReq;
+    refreshGlobalLeaderboard(trackId)
+      .then((entries) => {
+        if (req !== this._leaderboardReq || this.trackId !== trackId) return;
+        if (this.state !== 'menu') return;
+        this._renderLeaderboard($('menu-leaderboard'), entries, {
+          emptyText: 'No times yet — be the first on the board!',
+        });
+      })
+      .catch(() => {
+        // Offline or no API (e.g. Vite dev): keep showing the cached local board.
+      });
+  }
+
+  _submitGlobalEntry(trackId, results, payload) {
+    submitGlobalLeaderboardEntry(trackId, payload)
+      .then((remote) => {
+        if (results !== this.results) return;
+        cacheLeaderboard(trackId, remote.entries);
+        results.leaderboardEntries = remote.entries;
+        results.rank = remote.rank;
+        if (remote.entry) results.entryId = remote.entry.id;
+        if (this.state === 'finished') {
+          this._populateResults();
+        } else if (this.state === 'menu' && this.trackId === trackId) {
+          // A menu refresh may have raced this upload; show the fresh board.
+          this._leaderboardReq++;
+          this._renderLeaderboard($('menu-leaderboard'), remote.entries, {
+            emptyText: 'No times yet — be the first on the board!',
+          });
+        }
+      })
+      .catch(() => {
+        // Offline: the locally added fallback entry remains on screen.
+      });
   }
 
   _escapeHtml(str) {
@@ -746,6 +789,7 @@ export class Game {
     this._populateResults();
     this.showScreen('results');
     this.audio.finishChime();
+    this._submitGlobalEntry(trackId, this.results, { name: playerName, time });
   }
 
   // -------------------------------------------------------------------------

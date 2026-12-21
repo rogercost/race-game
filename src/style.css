@@ -2125,6 +2125,25 @@ body.touch-on .offroad-pill {
   text-align: center;
 }
 
+.home-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+
+.home-kicker {
+  margin: 0;
+  padding-left: 0.32em;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: clamp(14px, 2vw, 19px);
+  line-height: 1;
+  letter-spacing: 0.32em;
+  color: #ffd36b;
+  text-shadow: 0 2px 0 rgba(190, 72, 50, 0.85), 0 8px 18px rgba(5, 28, 45, 0.35);
+}
+
 .home-title {
   margin: 0;
   font-family: var(--font-display);

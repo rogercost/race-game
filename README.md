@@ -1,7 +1,7 @@
 # PolyDrift
 
 A sunny, low-poly top-down time trial built with **Three.js** and **Vite**, with handling ported from Scratch **Drifting Sim 6**.
-One pale-mint retro wedge coupe, **eight handcrafted themed circuits**, per-track ghosts and local leaderboards, one perfect lap.
+One pale-mint retro wedge coupe, **eight handcrafted themed circuits**, per-track ghosts and global leaderboards, one perfect lap.
 
 ![Tracks: 8 themed circuits](https://img.shields.io/badge/tracks-8%20themed%20circuits-1e8fa8) ![Physics: Drifting Sim 6 scratch port](https://img.shields.io/badge/physics-Drifting%20Sim%206%20scratch%20port-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
 
@@ -14,7 +14,7 @@ npm install
 npm run dev        # local dev server (Vite prints the URL, usually http://localhost:5173)
 npm run build      # production build into dist/
 npm run preview    # serve the production build
-npm run dev:worker # build + serve the Worker's static bundle locally (http://localhost:8787)
+npm run dev:worker # build + serve the Worker + local D1 leaderboard API (http://localhost:8787)
 npm run deploy     # build + deploy the Worker to Cloudflare
 npm test           # headless physics / track / ghost / leaderboard / formatting tests (node --test)
 node tools/check-tracks.mjs        # geometry + world-build audit for all 8 tracks
@@ -49,9 +49,10 @@ hills, buildings, props and (on most tracks) subtle animations.
   volume sliders plus Touch controls (Auto / On / Off, defaulting to device auto-detection).
 - **Enter a driver name** (optional, defaults to `Racer`) — your name is remembered and used for every
   leaderboard entry you set.
-- Each track has its own **top-10 leaderboard** (fastest first, persisted in `localStorage`). The track
-  chooser shows the selected track's best time and leaderboard; the results screen shows the leaderboard
-  with your new run highlighted and your placement.
+- Each track has its own **global top-10 leaderboard** (fastest first, shared across devices through the
+  Worker's D1-backed API and cached in `localStorage` as an offline fallback). The track chooser shows the
+  selected track's best time and leaderboard; the results screen shows the leaderboard with your new run
+  highlighted and your placement.
 - Press **Start Race**. The camera starts high above the scene and descends into the chase position
   before the 3 · 2 · 1 · GO countdown finishes, then the single-lap timer starts.
 - Cross the line to see your time, comparison with your previous best on that track, top speed, your
@@ -182,7 +183,7 @@ src/
     city.js           Metro Grand Prix — city circuit, palette and scenery
     farms.js          Barnyard Bend — farm circuit, palette and scenery
     airport.js        Runway Rush — airport circuit, palette and scenery
-  leaderboard.js      Per-track top-10 leaderboards, driver-name persistence, sanitizing
+  leaderboard.js      Global leaderboard client (Worker API + offline cache), local fallback, driver-name persistence, sanitizing
   carModel.js         Procedural retro wedge coupe + ghost material variant
   camera.js           Rotating chase camera, themed menu framing, speed zoom, impact shake
   effects.js          Skid-mark ring buffer, low-poly smoke and runoff/dust particle pools
@@ -192,7 +193,9 @@ src/
   hud.js              DOM HUD updates, formatting, themed rotating minimap canvas renderer
   style.css           Blocky polygonal UI theme (Bungee / Chakra Petch / Share Tech Mono), track picker, leaderboards, HUD, screens, touch layouts
 public/fonts/         Self-hosted woff2 webfonts (no runtime CDN requests)
-tests/                node --test suites (track, all-track geometry/worlds, physics, ghost, leaderboard, HUD)
+worker/index.js       Cloudflare Worker entry: /api/leaderboards/* read/write/sync endpoints backed by D1
+migrations/           D1 SQL schema for the global leaderboard table
+tests/                node --test suites (track, all-track geometry/worlds, physics, ghost, leaderboard, worker, HUD)
 tools/
   eval-track.mjs      Circuit analysis (lap length, corner radii, clearances, SVG preview)
   sim-lap.mjs         Drift-aware autopilot lap simulation on the DS6 car (optional track id)
@@ -208,7 +211,7 @@ DESIGN.md             Design brief + revision notes agreed during the interview 
 | --- | --- |
 | `coastal-hotlap-v2:<trackId>` | Per-track best lap time, ghost samples `[t, x, z, heading, progress]`, recent attempt history |
 | `coastal-hotlap-v2` | Legacy single-track save (still read by the original track as a fallback) |
-| `coastal-hotlap-leaderboards-v1` | `{ [trackId]: [{ id, name, time, date }] }` — top 10 per track |
+| `coastal-hotlap-leaderboards-v1` | `{ [trackId]: [{ id, name, time, date, synced }] }` — cached global top 10 per track (offline fallback; unsynced local runs upload on next refresh) |
 | `coastal-hotlap-name` | Remembered driver name |
 | `coastal-hotlap-track` | Last selected track id |
 | `coastal-hotlap-touch` | Touch controls mode: `auto` (default), `1` (on) or `0` (off) |
@@ -269,14 +272,17 @@ These are development aids and are not required to run or build the game.
 ## Deployment (Cloudflare Workers)
 
 The game deploys as a single Cloudflare Worker (`wrangler.jsonc`): the production `dist/`
-bundle is served as static assets from the Worker's `*.workers.dev` URL. There is no
-server-side API or database — ghosts, best laps and per-track leaderboards stay in each
-browser's `localStorage`.
+bundle is served as static assets from the Worker's `*.workers.dev` URL, and a small Worker
+script (`worker/index.js`) exposes `/api/leaderboards/*` backed by the D1 database
+`polydrift-leaderboards` (binding `DB`) so every device shares the same top-10 leaderboards.
+Ghosts, best laps and preferences still stay in each browser's `localStorage`; leaderboard
+entries are cached locally as an offline fallback and re-synced when the API is reachable.
 
 One-time setup:
 
 ```bash
 npx wrangler login   # opens browser OAuth (or set CLOUDFLARE_API_TOKEN)
+npx wrangler d1 execute polydrift-leaderboards --remote --file=./migrations/0001_leaderboards.sql
 ```
 
 Subsequent releases:
@@ -285,14 +291,23 @@ Subsequent releases:
 npm run deploy       # build + deploy; prints the URL
 ```
 
-The live game is at https://polydrift.stevensapps.workers.dev. To test the production asset
-bundle locally through Wrangler, run `npm run dev:worker` and open http://localhost:8787.
+The live game is at https://polydrift.stevensapps.workers.dev. To test the Worker, its API
+and a local copy of the D1 database through Wrangler:
+
+```bash
+npx wrangler d1 execute polydrift-leaderboards --local --file=./migrations/0001_leaderboards.sql
+npm run dev:worker   # http://localhost:8787
+```
+
+API endpoints: `GET /api/leaderboards/:trackId` (top 10), `POST /api/leaderboards/:trackId`
+(submit a finished lap) and `POST /api/leaderboards/:trackId/sync` (idempotent upload of local
+offline/legacy entries).
 
 ## Scope & known limitations
 
 This is a local-first arcade time-trial prototype: one car, eight ~1 km themed circuits, one timed lap
-each, keyboard + optional touch input, per-track ghost/best saves and local leaderboards (names are free
-text, stored only in this browser — there is no online server or verification).
+each, keyboard + optional touch input, per-track ghost/best saves and global leaderboards (names are free
+text and there is no account/anti-cheat verification).
 
 - The production JS bundle is ~1.1 MB raw (~310 KB gzip) — Three.js plus the game, without any physics
   WASM dependency. It loads locally/offline with no external asset requests; all 8 worlds are built
@@ -304,5 +319,6 @@ text, stored only in this browser — there is no online server or verification)
   H-pattern gearbox, clutch, tire temperature, weight transfer physics or damage.
 - Low-FPS situations are handled by catching up fixed 120 Hz steps (down to roughly 10 fps real time);
   below that, simulation slows rather than teleporting.
-- Leaderboards are per-browser/local only (no cloud sync); names are sanitized and HTML-escaped when
-  rendered.
+- Leaderboards are global through the Cloudflare Worker + D1 API, with a local cache/fallback when
+  offline (e.g. plain `npm run dev`); names are sanitized and HTML-escaped when rendered, and times are
+  client-submitted without anti-cheat verification.

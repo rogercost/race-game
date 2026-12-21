@@ -1,6 +1,6 @@
 # PolyDrift — Design Brief
 
-A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, eight handcrafted themed circuits, per-track ghosts and local leaderboards, one perfect lap. Blocky arcade display type, angular polygonal UI panels and faceted menu backgrounds carry the low-poly look into the interface.
+A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, eight handcrafted themed circuits, per-track ghosts and global leaderboards, one perfect lap. Blocky arcade display type, angular polygonal UI panels and faceted menu backgrounds carry the low-poly look into the interface.
 
 ## Driving
 
@@ -30,7 +30,7 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 
 ## Session Flow
 
-1. **Home → Track chooser wizard:** the simplified home screen offers **Play** and **Settings** only. Play opens the track chooser with the 8-track list on the right and a large slow-pan preview of the selected circuit on the left (track name/blurb/stats/best card, driver name, leaderboard, Start Race). Picking a track swaps the 3D preview, palette, minimap and leaderboard immediately; the last chosen track is remembered. Settings holds SFX/Music volume sliders and Touch controls Auto/On/Off (Auto device detection is the default). Starting a race begins the camera high above the scene and eases it down into the chase pose before GO.
+1. **Home → Track chooser wizard:** the simplified home screen shows a small "Steven's" kicker above the POLYDRIFT title and offers **Play** and **Settings** only. Play opens the track chooser with the 8-track list on the right and a large slow-pan preview of the selected circuit on the left (track name/blurb/stats/best card, driver name, leaderboard, Start Race). Picking a track swaps the 3D preview, palette, minimap and leaderboard immediately; the last chosen track is remembered. Settings holds SFX/Music volume sliders and Touch controls Auto/On/Off (Auto device detection is the default). Starting a race begins the camera high above the scene and eases it down into the chase pose before GO.
 2. **3-2-1-GO** standing start; the single-lap timer starts at GO. The car launches with all four wheels on the ground and no scripted wheelie.
 3. **One timed lap.** Completing the full circuit ends the run.
 4. **Results screen:** lap time, previous best comparison, "New Best!" badge when applicable, driver placement note, **track leaderboard** with the new run highlighted, recent attempts list, and Race Again / Main Menu.
@@ -40,7 +40,7 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 - Translucent **ghost coupe** replays the saved best lap for the selected track in real time alongside the player from GO (recorded at 20 Hz and interpolated).
 - **Live delta** vs. the track's best lap, computed by track progress.
 - Best lap, ghost trace, and the six most recent attempts persist **per track** in `localStorage` (`coastal-hotlap-v2:<trackId>`; legacy original save still read as fallback).
-- **Leaderboards:** entering a driver name (remembered in `localStorage`, defaults to `Racer`) adds each finished lap to that track's sorted top-10 local leaderboard (`coastal-hotlap-leaderboards-v1`); each track has its own board, shown on the menu and results screens with times.
+- **Leaderboards:** entering a driver name (remembered in `localStorage`, defaults to `Racer`) adds each finished lap to that track's sorted top-10 global leaderboard (stored in D1 via the Worker's `/api/leaderboards/*` API, cached locally under `coastal-hotlap-leaderboards-v1` as an offline fallback); each track has its own board, shown on the menu and results screens with times and shared across devices.
 - **HUD:** current time, best time, live delta, rotating themed minimap, compact speedometer, track name, pause / reset / mute controls.
 - **Pause menu** (`Esc` / `P`): clean title + resume, restart, main menu. Times and physics freeze while paused.
 
@@ -55,8 +55,8 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 
 - **Vanilla JS + Vite + Three.js** with custom Scratch Drifting Sim 6-derived drift physics; procedural geometry, canvas text decals and audio, no external runtime assets.
 - **Fixed 120 Hz physics step** with an accumulator; deterministic Node simulations drive the unit tests and autopilot lap checks.
-- **In scope:** 1 car, 8 themed tracks with selectable track menu, 1 timed lap per run, per-track ghost, per-track local leaderboards with driver names, results, restart, keyboard + touch, theme-specific worlds (trees, hills, buildings, props, animations).
-- **Out of scope for now:** extra cars, opponents, boost pads, jumps, shortcuts, hazards, upgrades, multiplayer, gamepads, online/verified leaderboards, track editor UI.
+- **In scope:** 1 car, 8 themed tracks with selectable track menu, 1 timed lap per run, per-track ghost, per-track global leaderboards with driver names, results, restart, keyboard + touch, theme-specific worlds (trees, hills, buildings, props, animations).
+- **Out of scope for now:** extra cars, opponents, boost pads, jumps, shortcuts, hazards, upgrades, multiplayer, gamepads, verified/anti-cheat leaderboards, track editor UI.
 
 ## Revision notes (post-playtest)
 
