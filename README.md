@@ -1,7 +1,7 @@
 # PolyDrift
 
 A sunny, low-poly top-down time trial built with **Three.js** and **Vite**, with handling ported from Scratch **Drifting Sim 6**.
-One pale-mint retro wedge coupe, **eight handcrafted themed circuits**, per-track ghosts and global leaderboards, one perfect lap.
+Four customizable low-poly garage cars, **eight handcrafted themed circuits**, per-track ghosts and global leaderboards, one perfect lap.
 
 ![Tracks: 8 themed circuits](https://img.shields.io/badge/tracks-8%20themed%20circuits-1e8fa8) ![Physics: Drifting Sim 6 scratch port](https://img.shields.io/badge/physics-Drifting%20Sim%206%20scratch%20port-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
 
@@ -15,6 +15,7 @@ npm run dev        # local dev server (Vite prints the URL, usually http://local
 npm run build      # production build into dist/
 npm run preview    # serve the production build
 npm run dev:worker # build + serve the Worker + local D1 leaderboard API (http://localhost:8787)
+npx wrangler d1 migrations apply polydrift-leaderboards --local  # one-time: apply D1 migrations locally
 npm run deploy     # build + deploy the Worker to Cloudflare
 npm test           # headless physics / track / ghost / leaderboard / formatting tests (node --test)
 node tools/check-tracks.mjs        # geometry + world-build audit for all 8 tracks
@@ -44,22 +45,37 @@ hills, buildings, props and (on most tracks) subtle animations.
 
 ## How to play
 
-- **Play** from the home screen opens the track chooser: the 8-track list sits on the right while the
-  large live preview of the selected circuit pans slowly on the left. **Settings** holds SFX and music
-  volume sliders plus Touch controls (Auto / On / Off, defaulting to device auto-detection).
-- **Enter a driver name** (optional, defaults to `Racer`) — your name is remembered and used for every
-  leaderboard entry you set.
+- **Garage** on the home screen opens a live 3D showroom where you can enter your **driver name**, pick
+  one of four cars (**Coastal Coupe**, **Apex 80**, **Blackwing GT**, **Crimson Proto**), choose paint
+  and accent colors (presets or custom color pickers) and switch between four designs (Clean, Racing
+  Stripes, Side Stripe, Two-Tone). **Drag anywhere in the showroom area** to orbit the car freely to any
+  angle (drag sideways to spin around it, up/down to change the viewing height). Every car remembers its
+  own look, saved automatically in `localStorage`; the chosen car is used for both your racer and its ghost.
+- **Options** on the home screen opens a page with **Made by Steven**, a **Settings** button (SFX/music
+  volume sliders and Touch controls Auto/On/Off, defaulting to device auto-detection) and the full
+  keyboard **keybinds** list. The Settings page's back button returns to Options.
+- **Play** opens the track chooser: the 8-track list sits on the right while the large live preview of
+  the selected circuit pans slowly on the left.
+- **Enter a driver name** in the garage, the track chooser or at the results prompt (optional, defaults
+  to `Racer`) — your name is remembered and synced across all three fields.
 - Each track has its own **global top-10 leaderboard** (fastest first, shared across devices through the
   Worker's D1-backed API and cached in `localStorage` as an offline fallback). The track chooser shows the
-  selected track's best time and leaderboard; the results screen shows the leaderboard with your new run
-  highlighted and your placement.
+  selected track's best time and leaderboard.
 - Press **Start Race**. The camera starts high above the scene and descends into the chase position
   before the 3 · 2 · 1 · GO countdown finishes, then the single-lap timer starts.
 - Cross the line to see your time, comparison with your previous best on that track, top speed, your
-  leaderboard rank, the track leaderboard and recent attempts.
-- Each track stores its own best lap as a translucent **ghost** that races alongside you next time,
-  with a live delta vs. your best lap shown under the timer.
-- **Race Again**, **Pause**, **Reset to the track** (`R`), or return to the menu whenever you like.
+  **placement**, and a prompt asking for your name and whether to add the run to the leaderboard. Nothing
+  is posted unless you confirm; the results screen then shows the updated board with your run highlighted
+  (or notes that you skipped it) plus recent attempts.
+- Each track stores its own best lap as a translucent cyan **ghost** that races alongside you next time,
+  with a live delta vs. your personal best shown under the timer.
+- **Watch or race other players' ghosts:** click any leaderboard row (on the track chooser or the results
+  screen) to load that entry's saved ghost trace. A ghost replay view chases the run around the circuit
+  with a live timer and progress bar (**Watch Again** / **Back**); **Race This Ghost** starts a race
+  alongside that player's gold ghost, with the timer comparing your lap against theirs (`GHOST` label).
+  Runs added to the leaderboard upload a compacted 10 Hz ghost trace; entries submitted before ghosts
+  existed simply show a "no ghost replay saved" note.
+- **Race Again**, **Pause**, **Reset to the track** (HUD reset button), or return to the menu whenever you like.
 
 ### Controls
 
@@ -68,9 +84,9 @@ hills, buildings, props and (on most tracks) subtle animations.
 | Steer | `A` / `D` or `←` / `→` | ◀ ▶ buttons, bottom-left |
 | Accelerate | `W` or `↑` | GAS button, bottom-right |
 | Brake / Reverse | `S` or `↓` | BRAKE button, bottom-right |
-| Reset onto the track (timer keeps running) | `R` or HUD reset button | HUD reset button |
+| Reset onto the track (timer keeps running) | HUD reset button | HUD reset button |
 | Pause / Resume | `Esc` or `P` (or HUD pause button) | HUD pause button |
-| Restart run (while paused) | `R` | Restart Run button |
+| Restart run completely (from the countdown) | Double-tap `R` quickly (in race, countdown or pause) | Restart Run button (pause menu) |
 | Mute / unmute | `M` (or HUD speaker button) | HUD speaker button |
 
 Gamepads are intentionally not supported in this prototype. Multi-touch is supported for touch
@@ -108,8 +124,8 @@ units in [`src/physics.js`](src/physics.js) — no external physics engine is ne
 - **Forgiving runoff on top of DS6.** Off the asphalt, grip decay rises gently (×1.2), drive keeps 80%
   force, the engine scalar is capped at 24 m/s (~86 km/h) and a light extra drag slows you while
   kicking up dust. Running wide costs time but stays driveable without a reset. Each theme labels and
-  colors its own runoff (sand, dust, snow, pine needles, curb, grass); press `R` if you do get stuck
-  (the lap clock keeps running).
+  colors its own runoff (sand, dust, snow, pine needles, curb, grass); use the HUD reset button if you
+  do get stuck (the lap clock keeps running).
 - **Cosmetic suspension.** Body roll, brake dive, squat and wheel travel are light-weight visual
   read-outs layered over the planar DS6 model; the wheels stay planted and the body leans over them.
 - Physics runs at a **fixed 120 Hz** step inside the main loop; the DS6 constants and tuning table live
@@ -132,17 +148,27 @@ is framed beside the menu card.
   campfire, tumbleweeds and more).
 - Handcrafted low-poly circuits (915–1,057 m) with themed asphalt, runoff, barrier patterns, start
   checker and bunting gate, all validated for minimum corner radius and self-clearance.
-- Low-poly pale-mint retro wedge coupe modeled after the Unreal reference car: clean low two-door
-  body with a lower, sleeker black roof and one large opaque black side-glass/hatch sail per side (no
-  B-pillar), rectangular lamps in black housings, blank white front plate, black bumper openings and
-  beltline trim, amber corner/side markers, thick angular black wheel-arch lips, tinted windshield
-  over two taupe seats and a steering wheel, tuck-in pale gray dish wheels on black tires and a modest
-  body-color rear spoiler over a body-colored rear bumper. Body roll, dive and squat are cosmetic
-  suspension read-outs over the DS6 physics.
+- **Four procedural low-poly garage cars**, all built from the same physics footprint and each with
+  live-recolorable paint, accent color and liveries:
+  - **Coastal Coupe** — the original pale-mint retro wedge (black roof, rectangular lamps, dish wheels).
+  - **Apex 80** — boxy '80s wedge hatchback with a flat nose, round lamps, teal glasshouse and louvered hatch.
+  - **Blackwing GT** — low long-hood grand tourer with a slatted grille, vented hood, black multi-spoke
+    wheels and a towering twin-strut rear wing.
+  - **Crimson Proto** — low-slung hypercar concept with a clean painted finish, tinted canopy, slim
+    lamps, side intakes, alloy wheels and a finned diffuser (no neon wireframe).
+  Body roll, dive and squat are cosmetic suspension read-outs over the DS6 physics.
 - Full hot-lap kit **per track**: 20 Hz ghost recording, translucent ghost car, live delta by track
   progress, best lap + attempt history in `localStorage`, results screen with “New Best” badge.
-- **Per-track leaderboards**: enter a driver name, top-10 times saved for each circuit, shown on the
-  start menu and results screen (with the current run highlighted), and recent attempts list.
+- **Garage customization:** four cars with per-car paint/accent colors (preset swatches + custom
+  pickers) and Clean / Racing Stripes / Side Stripe / Two-Tone designs, previewed live in a draggable
+  showroom orbit, remembered across reloads and mirrored by the translucent ghost car.
+- **Per-track leaderboards & ghost replays:** enter a driver name in the garage or at the results prompt,
+  top-10 times saved for each circuit, shown on the track chooser and results screen. Finishing a lap
+  shows your placement and asks whether to add the run to the leaderboard (with its compacted ghost
+  trace) before anything is posted. Clicking any leaderboard entry plays its saved run in a ghost replay
+  view and lets you race head-to-head against that ghost.
+- **Options page:** Made by Steven, Settings launcher (volumes + touch controls) and the complete
+  keybinds reference, including double-tap `R` to restart a run completely.
 - Rotating themed minimap (whole circuit stays in view and turns so camera-forward is up, with car
   arrow, ghost dot and start/finish tick), live speedometer arc and progress pill with track name.
 - Scaling tire smoke and black skid marks on asphalt (stronger turns leave more smoke and darker
@@ -184,17 +210,20 @@ src/
     farms.js          Barnyard Bend — farm circuit, palette and scenery
     airport.js        Runway Rush — airport circuit, palette and scenery
   leaderboard.js      Global leaderboard client (Worker API + offline cache), local fallback, driver-name persistence, sanitizing
-  carModel.js         Procedural retro wedge coupe + ghost material variant
-  camera.js           Rotating chase camera, themed menu framing, speed zoom, impact shake
+  garage.js           Garage catalog (4 cars, designs, swatches), look normalization/persistence, placement helper
+  carKit.js           Shared procedural car helpers: paint/accent materials, lofts, windows, arches, wheels, merging, ghost/dispose
+  carModel.js         Car registry (createCarModel) + backwards-compatible createRoadster alias
+  cars/               Procedural builders: original.js, wedge.js, supercar.js, hyper.js
+  camera.js           Rotating chase camera, themed menu framing, garage showroom turntable, speed zoom, impact shake
   effects.js          Skid-mark ring buffer, low-poly smoke and runoff/dust particle pools
-  ghost.js            Per-track localStorage saves, LapRecorder (20 Hz), GhostPlayer, commitRun()
+  ghost.js            Per-track localStorage saves, LapRecorder (20 Hz), GhostPlayer, commitRun(), ghost compaction
   audio.js            Procedural WebAudio synths, SFX, music sequencer, mute handling
   input.js            Keyboard + multi-touch pointer controls
   hud.js              DOM HUD updates, formatting, themed rotating minimap canvas renderer
   style.css           Blocky polygonal UI theme (Bungee / Chakra Petch / Share Tech Mono), track picker, leaderboards, HUD, screens, touch layouts
 public/fonts/         Self-hosted woff2 webfonts (no runtime CDN requests)
-worker/index.js       Cloudflare Worker entry: /api/leaderboards/* read/write/sync endpoints backed by D1
-migrations/           D1 SQL schema for the global leaderboard table
+worker/index.js       Cloudflare Worker entry: /api/leaderboards/* read/write/sync/ghost endpoints backed by D1
+migrations/           D1 SQL schema for the global leaderboard table and ghost trace column
 tests/                node --test suites (track, all-track geometry/worlds, physics, ghost, leaderboard, worker, HUD)
 tools/
   eval-track.mjs      Circuit analysis (lap length, corner radii, clearances, SVG preview)
@@ -211,8 +240,9 @@ DESIGN.md             Design brief + revision notes agreed during the interview 
 | --- | --- |
 | `coastal-hotlap-v2:<trackId>` | Per-track best lap time, ghost samples `[t, x, z, heading, progress]`, recent attempt history |
 | `coastal-hotlap-v2` | Legacy single-track save (still read by the original track as a fallback) |
-| `coastal-hotlap-leaderboards-v1` | `{ [trackId]: [{ id, name, time, date, synced }] }` — cached global top 10 per track (offline fallback; unsynced local runs upload on next refresh) |
+| `coastal-hotlap-leaderboards-v1` | `{ [trackId]: [{ id, name, time, date, synced, hasGhost, ghost? }] }` — cached global top 10 per track (offline fallback; unsynced local runs upload on next refresh; ghost traces are kept/fetched for replays) |
 | `coastal-hotlap-name` | Remembered driver name |
+| `polydrift-garage-v1` | `{ selected, looks: { [carId]: { color, accent, design } } }` — garage car choice, paint, accent and livery per car |
 | `coastal-hotlap-track` | Last selected track id |
 | `coastal-hotlap-touch` | Touch controls mode: `auto` (default), `1` (on) or `0` (off) |
 | `coastal-hotlap-sfx-volume` | SFX volume (`0`–`1`, default `0.8`) |
@@ -275,14 +305,15 @@ The game deploys as a single Cloudflare Worker (`wrangler.jsonc`): the productio
 bundle is served as static assets from the Worker's `*.workers.dev` URL, and a small Worker
 script (`worker/index.js`) exposes `/api/leaderboards/*` backed by the D1 database
 `polydrift-leaderboards` (binding `DB`) so every device shares the same top-10 leaderboards.
-Ghosts, best laps and preferences still stay in each browser's `localStorage`; leaderboard
-entries are cached locally as an offline fallback and re-synced when the API is reachable.
+Personal-best ghosts, best laps and preferences stay in each browser's `localStorage`; leaderboard
+entries (with optional compact ghost traces) are cached locally as an offline fallback and re-synced
+when the API is reachable.
 
-One-time setup:
+One-time setup / schema updates:
 
 ```bash
 npx wrangler login   # opens browser OAuth (or set CLOUDFLARE_API_TOKEN)
-npx wrangler d1 execute polydrift-leaderboards --remote --file=./migrations/0001_leaderboards.sql
+npx wrangler d1 migrations apply polydrift-leaderboards --remote   # applies 0001 + 0002
 ```
 
 Subsequent releases:
@@ -295,19 +326,20 @@ The live game is at https://polydrift.stevensapps.workers.dev. To test the Worke
 and a local copy of the D1 database through Wrangler:
 
 ```bash
-npx wrangler d1 execute polydrift-leaderboards --local --file=./migrations/0001_leaderboards.sql
+npx wrangler d1 migrations apply polydrift-leaderboards --local
 npm run dev:worker   # http://localhost:8787
 ```
 
-API endpoints: `GET /api/leaderboards/:trackId` (top 10), `POST /api/leaderboards/:trackId`
-(submit a finished lap) and `POST /api/leaderboards/:trackId/sync` (idempotent upload of local
-offline/legacy entries).
+API endpoints: `GET /api/leaderboards/:trackId` (top 10 with `hasGhost` flags), `POST
+/api/leaderboards/:trackId` (submit a finished lap with optional `ghost` trace), `POST
+/api/leaderboards/:trackId/sync` (idempotent upload of local offline/legacy entries) and `GET
+/api/leaderboards/:trackId/:entryId/ghost` (fetch a saved ghost trace to watch or race).
 
 ## Scope & known limitations
 
-This is a local-first arcade time-trial prototype: one car, eight ~1 km themed circuits, one timed lap
-each, keyboard + optional touch input, per-track ghost/best saves and global leaderboards (names are free
-text and there is no account/anti-cheat verification).
+This is a local-first arcade time-trial prototype: four customizable garage cars, eight ~1 km themed
+circuits, one timed lap each, keyboard + optional touch input, per-track ghost/best saves, global
+leaderboards with ghost replays (names are free text and there is no account/anti-cheat verification).
 
 - The production JS bundle is ~1.1 MB raw (~310 KB gzip) — Three.js plus the game, without any physics
   WASM dependency. It loads locally/offline with no external asset requests; all 8 worlds are built

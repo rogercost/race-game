@@ -182,6 +182,7 @@ export class Hud {
     this.root = document.getElementById('hud');
     this.elTime = document.getElementById('time-current');
     this.elBest = document.getElementById('time-best');
+    this.elBestLabel = document.getElementById('best-label');
     this.elDelta = document.getElementById('delta');
     this.elSpeed = document.getElementById('speed-value');
     this.elGauge = document.getElementById('speed-gauge-fill');
@@ -233,6 +234,10 @@ export class Hud {
 
   setBest(bestTime) {
     this.elBest.textContent = bestTime ? formatTime(bestTime) : '--:--.---';
+  }
+
+  setBestLabel(label) {
+    if (this.elBestLabel) this.elBestLabel.textContent = label;
   }
 
   _setText(key, el, text) {

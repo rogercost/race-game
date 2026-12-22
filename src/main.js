@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { initPhysics } from './physics.js';
-import { createRoadster } from './carModel.js';
+import { createCarModel } from './carModel.js';
 import { Effects } from './effects.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
@@ -50,12 +50,6 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 1200);
 
   // --- Actors & systems --------------------------------------------------------
-  const roadster = createRoadster();
-  scene.add(roadster.root);
-  const ghostRoadster = createRoadster({ ghost: true });
-  ghostRoadster.root.visible = false;
-  scene.add(ghostRoadster.root);
-
   const effects = new Effects(scene);
   const input = new Input();
   const audio = new AudioEngine();
@@ -66,8 +60,7 @@ async function boot() {
     camera,
     hemi,
     sun,
-    roadster,
-    ghostRoadster,
+    buildCar: (carId, opts) => createCarModel(carId, opts),
     effects,
     input,
     audio,

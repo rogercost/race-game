@@ -146,6 +146,35 @@ export class LapRecorder {
   }
 }
 
+/**
+ * Compact a recorded 20 Hz ghost trace for leaderboard upload: keeps roughly
+ * one sample every `minInterval` seconds plus the final sample.
+ */
+export function compressGhostSamples(samples, minInterval = 0.1) {
+  if (!Array.isArray(samples) || samples.length < 2) return null;
+  const out = [];
+  let lastT = -Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (!Array.isArray(s) || s.length < 5) continue;
+    if (![0, 1, 2, 3, 4].every((k) => Number.isFinite(Number(s[k])))) continue;
+    const t = Number(s[0]);
+    const isLast = i === samples.length - 1;
+    const row = [round(t), round(Number(s[1]), 2), round(Number(s[2]), 2), round(Number(s[3]), 4), round(Number(s[4]), 2)];
+    if (out.length === 0) {
+      out.push(row);
+      lastT = t;
+    } else if (isLast) {
+      if (Math.abs(t - out[out.length - 1][0]) < 1e-6) out[out.length - 1] = row;
+      else out.push(row);
+    } else if (t - lastT >= minInterval - 1e-6) {
+      out.push(row);
+      lastT = t;
+    }
+  }
+  return out.length >= 2 ? out : null;
+}
+
 /** Replays a recorded lap: positional interpolation by time, time lookup by progress. */
 export class GhostPlayer {
   constructor(samples) {

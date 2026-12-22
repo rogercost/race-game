@@ -6,6 +6,7 @@ import {
   commitRun,
   LapRecorder,
   GhostPlayer,
+  compressGhostSamples,
 } from '../src/ghost.js';
 
 function makeStorage() {
@@ -176,4 +177,15 @@ test('recorder samples at ~20 Hz and ends with the exact finish time', () => {
   for (let i = 1; i < samples.length; i++) {
     assert.ok(samples[i][0] >= samples[i - 1][0], 'times are monotonic');
   }
+});
+
+test('compressGhostSamples downsamples while keeping the start and finish', () => {
+  const samples = Array.from({ length: 41 }, (_, i) => [i * 0.05, -76 + i, 96.2, 1.57, i * 2.5]);
+  const out = compressGhostSamples(samples, 0.1);
+  assert.ok(out.length >= 20 && out.length <= 23);
+  assert.deepEqual(out[0], [0, -76, 96.2, 1.57, 0]);
+  assert.equal(out[out.length - 1][0], 2);
+  assert.equal(out[out.length - 1][1], -36);
+  assert.equal(compressGhostSamples([[0, 0, 0, 0, 0]]), null);
+  assert.equal(compressGhostSamples(null), null);
 });

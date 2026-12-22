@@ -1,5 +1,6 @@
 import { clamp, dampAngle } from './track.js';
 import { CAR } from './physics.js';
+import { ROAD_Y } from './trackMesh.js';
 
 /**
  * Rotating top-down chase camera.
@@ -163,6 +164,69 @@ export class ChaseCamera {
     cam.up.set(0, 1, 0);
     cam.position.set(car.x - dx * back + sx, height + sy, car.z - dz * back + sz);
     cam.lookAt(car.x + dx * ahead, 0.6, car.z + dz * ahead);
+    if (Math.abs(cam.fov - fov) > 0.02) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+  }
+
+  /** Close-up showroom orbit around the player's car in the garage. */
+  enterGarage() {
+    this.garageTime = 0;
+    this.garageAngle = 0.6;
+    this.garageElev = 0.21;
+    this.garageDragged = false;
+  }
+
+  /** Drag-to-orbit: horizontal drag spins around the car, vertical changes height. */
+  orbitGarage(dx, dy) {
+    if (this.garageAngle === undefined) this.enterGarage();
+    this.garageDragged = true;
+    this.garageAngle += dx * 0.008;
+    this.garageElev = clamp((this.garageElev ?? 0.21) - dy * 0.0045, 0.06, 1.28);
+  }
+
+  updateGarage(dt, car) {
+    const cam = this.camera;
+    if (this.garageAngle === undefined) this.enterGarage();
+    this.garageTime = (this.garageTime || 0) + dt;
+    // Gentle idle sway/turntable until the viewer grabs the car to orbit it.
+    if (!this.garageDragged) {
+      this.garageAngle = 0.6 + Math.sin(this.garageTime * 0.22) * 0.14 + this.garageTime * 0.04;
+    }
+    const aspect = cam.aspect || 1.7;
+    const narrow = aspect < 1.0;
+    const wide = clamp((aspect - 1.0) / 0.55, 0, 1);
+    const heading = car.heading || 0;
+    const ang = heading + this.garageAngle;
+    const el = clamp(this.garageElev ?? 0.21, 0.06, 1.28);
+    const radius = narrow ? 15.4 : 9.4 + (1 - wide) * 1.4;
+    const cosEl = Math.cos(el);
+    const sinEl = Math.sin(el);
+    const centerY = ROAD_Y + 0.6;
+    const cx = car.x;
+    const cz = car.z;
+    cam.up.set(0, 1, 0);
+    cam.position.set(
+      cx + Math.sin(ang) * cosEl * radius,
+      centerY + sinEl * radius,
+      cz + Math.cos(ang) * cosEl * radius,
+    );
+    // Camera-space basis at the orbit centre, so the car can be framed in the
+    // open area left of the panel (or the top strip on portrait screens).
+    const rx = Math.cos(ang);
+    const rz = -Math.sin(ang);
+    const ux = -Math.sin(ang) * sinEl;
+    const uy = cosEl;
+    const uz = -Math.cos(ang) * sinEl;
+    const shiftRight = narrow ? 0 : 1.0 + (1 - wide) * 0.3;
+    const shiftDown = narrow ? 3.35 : 0;
+    cam.lookAt(
+      cx + rx * shiftRight - ux * shiftDown,
+      centerY - uy * shiftDown,
+      cz + rz * shiftRight - uz * shiftDown,
+    );
+    const fov = narrow ? 40 : 36;
     if (Math.abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

@@ -12,6 +12,9 @@ import {
   submitGlobalLeaderboardEntry,
   syncGlobalLeaderboard,
   refreshGlobalLeaderboard,
+  validGhost,
+  fetchEntryGhost,
+  cacheEntryGhost,
   DEFAULT_NAME,
 } from '../src/leaderboard.js';
 
@@ -207,4 +210,56 @@ test('syncGlobalLeaderboard sends only valid entries and cacheLeaderboard keeps 
     id: `c${i}`, name: `C${i}`, time: 10 + i,
   })));
   assert.equal(loadLeaderboard('farms').length, 10);
+});
+
+test('leaderboard entries can carry ghost traces for replay', async () => {
+  const ghost = [[0, -76, 96.2, 1.57, 0], [0.5, -70.1, 96.2, 1.57, 6.07], [1, -64.2, 96.3, 1.58, 12.1]];
+  assert.equal(validGhost(ghost), true);
+  assert.equal(validGhost([[0, 0, 0, 0, 0]]), false);
+  assert.equal(validGhost([['a', 0, 0, 0, 0], [1, 0, 0, 0, 0]]), false);
+
+  const added = addLeaderboardEntry('desert', { name: 'Ghosty', time: 41.5, ghost });
+  assert.equal(added.entry.hasGhost, true);
+  assert.equal(added.entries[0].ghost.length, 3);
+
+  cacheLeaderboard('desert', [
+    { id: 'remote-1', name: 'Remote', time: 40, date: '2026-01-01T00:00:00.000Z', hasGhost: true },
+  ]);
+  let cached = loadLeaderboard('desert');
+  const remote = cached.find((e) => e.id === 'remote-1');
+  assert.equal(remote.hasGhost, true);
+  assert.equal(remote.ghost, undefined);
+
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return jsonResponse({ entryId: 'remote-1', ghost });
+  };
+  const fetched = await fetchEntryGhost('desert', 'remote-1', { fetchImpl });
+  assert.equal(calls[0].url, '/api/leaderboards/desert/remote-1/ghost');
+  assert.equal(fetched.length, 3);
+  assert.equal(cacheEntryGhost('desert', 'remote-1', fetched), true);
+  cached = loadLeaderboard('desert');
+  assert.equal(cached.find((e) => e.id === 'remote-1').ghost.length, 3);
+
+  await assert.rejects(() => fetchEntryGhost('desert', 'x', {
+    fetchImpl: async () => jsonResponse({ error: 'nope' }, 404),
+  }));
+
+  let sent = null;
+  const submitFetch = async (url, options) => {
+    sent = JSON.parse(options.body);
+    return jsonResponse({
+      entries: [{ id: 'z', name: 'Z', time: 22, hasGhost: true }],
+      entry: { id: 'z', name: 'Z', time: 22, hasGhost: true },
+      rank: 1,
+    });
+  };
+  const sub = await submitGlobalLeaderboardEntry('desert', { name: 'Z', time: 22, ghost }, { fetchImpl: submitFetch });
+  assert.equal(sent.ghost.length, 3);
+  assert.equal(sub.entry.hasGhost, true);
+
+  // Re-caching the same board keeps locally held ghost data for the same id.
+  cacheLeaderboard('desert', cached);
+  assert.equal(loadLeaderboard('desert').find((e) => e.id === 'remote-1').ghost.length, 3);
 });

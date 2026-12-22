@@ -5,7 +5,7 @@ import { createWorld, disposeObject } from './world.js';
 import { TRACKS, TRACK_BY_ID, DEFAULT_TRACK_ID, getTrackDef } from './tracks/index.js';
 import { ChaseCamera } from './camera.js';
 import { Hud } from './hud.js';
-import { loadSave, commitRun, LapRecorder, GhostPlayer } from './ghost.js';
+import { loadSave, commitRun, LapRecorder, GhostPlayer, compressGhostSamples } from './ghost.js';
 import {
   loadPlayerName,
   savePlayerName,
@@ -13,11 +13,24 @@ import {
   addLeaderboardEntry,
   refreshGlobalLeaderboard,
   submitGlobalLeaderboardEntry,
+  fetchEntryGhost,
+  cacheEntryGhost,
   cacheLeaderboard,
   sanitizeName,
   MAX_NAME_LENGTH,
   DEFAULT_NAME,
 } from './leaderboard.js';
+import {
+  CAR_CATALOG,
+  CAR_BY_ID,
+  DESIGNS,
+  BODY_SWATCHES,
+  ACCENT_SWATCHES,
+  loadGarage,
+  saveGarage,
+  carCardSvg,
+  placementForTime,
+} from './garage.js';
 import { formatTime, formatDeltaShort } from './hud.js';
 
 const FIXED_DT = TIMESTEP;
@@ -31,14 +44,18 @@ const TRACK_KEY = 'coastal-hotlap-track';
 const ZERO_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0 });
 
 const $ = (id) => document.getElementById(id);
-const SCREEN_IDS = ['screen-menu', 'screen-tracks', 'screen-settings', 'screen-pause', 'screen-results'];
+const SCREEN_IDS = ['screen-menu', 'screen-tracks', 'screen-garage', 'screen-options', 'screen-settings', 'screen-pause', 'screen-results', 'screen-ghost'];
 const PRIMARY_BUTTONS = {
   menu: 'btn-play',
   tracks: 'btn-start',
+  garage: 'btn-garage-tracks',
+  options: 'btn-options-settings',
   settings: 'btn-settings-back',
   pause: 'btn-resume',
   results: 'btn-again',
+  ghost: 'btn-ghost-race',
 };
+const DOUBLE_R_MS = 500;
 
 export class Game {
   constructor(ctx) {
@@ -62,6 +79,12 @@ export class Game {
     this.runTopSpeed = 0;
     this.results = null;
     this._leaderboardReq = 0;
+    this._resultsBoardReq = 0;
+    this._lastRPress = 0;
+    this._toastTimer = null;
+    this.raceGhost = null;
+    this.spectate = null;
+    this._ghostReturn = null;
     this.playerName = loadPlayerName();
     this._sunWide = null;
     this.trackMesh = null;
@@ -69,6 +92,13 @@ export class Game {
     this.physics = null;
     this.hud = null;
     this.currentDef = null;
+
+    // Garage: saved car selection + paint/livery looks, then build the player
+    // car and matching translucent ghost from that selection.
+    this.garage = loadGarage();
+    this.roadster = null;
+    this.ghostRoadster = null;
+    this._buildCars();
 
     // Restore the last chosen circuit if it still exists.
     let storedTrack = null;
@@ -94,10 +124,12 @@ export class Game {
     this.touchChoice = this.touchMode === 'auto' ? this.detectedTouch : this.touchMode === 'on';
 
     this._buildTrackPicker();
+    this._buildGarageUi();
     this._bindUi();
     this._applyTouchUi();
     this._applySettingsUi();
     this._applyMuteUi();
+    this._renderGarageUi();
     this._refreshMenu();
     this.syncCarVisual(0.016);
     this.ghostRoadster.root.visible = false;
@@ -187,6 +219,8 @@ export class Game {
   selectTrack(id) {
     if (this.state !== 'menu') return;
     if (!TRACK_BY_ID[id] || id === this.trackId) return;
+    this.raceGhost = null;
+    this._setGhostTint(false);
     this._loadTrack(id);
     try { localStorage.setItem(TRACK_KEY, id); } catch { /* ignore */ }
     this.effects.reset();
@@ -198,6 +232,200 @@ export class Game {
     this.world.update(0, this.worldTime);
     this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
     this._refreshMenu();
+  }
+
+  // -------------------------------------------------------------------------
+  // Garage (car selection, paint, livery and driver name)
+  // -------------------------------------------------------------------------
+
+  _buildCars() {
+    if (this.roadster) this.roadster.dispose();
+    if (this.ghostRoadster) this.ghostRoadster.dispose();
+    const id = this.garage.selected;
+    const look = { ...this.garage.looks[id] };
+    this.roadster = this.buildCar(id, { look });
+    this.scene.add(this.roadster.root);
+    this.ghostRoadster = this.buildCar(id, { ghost: true, look });
+    this.ghostRoadster.root.visible = false;
+    this.scene.add(this.ghostRoadster.root);
+    this._setGhostTint(!!(this.raceGhost || this.spectate));
+  }
+
+  /** Personal-best ghosts are cyan; other racers' ghosts are gold. */
+  _setGhostTint(isOpponent) {
+    const mat = this.ghostRoadster?.ghostMaterial;
+    if (mat) mat.color.set(isOpponent ? '#ffd36b' : '#a9e6ff');
+  }
+
+  _garageLook() {
+    return this.garage.looks[this.garage.selected];
+  }
+
+  selectGarageCar(carId) {
+    if (!CAR_BY_ID[carId] || carId === this.garage.selected) return;
+    this.garage.selected = carId;
+    this.garage = saveGarage(this.garage);
+    this._buildCars();
+    this.syncCarVisual(0.016);
+    this.ghostRoadster.root.visible = false;
+    this._renderGarageUi();
+    this.audio.uiClick();
+  }
+
+  updateGarageLook(patch) {
+    const id = this.garage.selected;
+    const merged = { ...this.garage.looks[id], ...patch };
+    this.garage.looks[id] = merged;
+    this.garage = saveGarage(this.garage);
+    this.roadster.applyLook(this.garage.looks[id]);
+    this._renderGarageUi();
+  }
+
+  _buildGarageUi() {
+    const carGrid = $('car-grid');
+    this._carTiles = new Map();
+    if (carGrid) {
+      carGrid.innerHTML = '';
+      for (const car of CAR_CATALOG) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'car-card';
+        btn.dataset.carId = car.id;
+        btn.setAttribute('aria-pressed', 'false');
+        const art = document.createElement('span');
+        art.className = 'car-card-art-wrap';
+        art.innerHTML = carCardSvg(car.id, this.garage.looks[car.id]);
+        const labels = document.createElement('span');
+        labels.className = 'car-card-labels';
+        const nm = document.createElement('span');
+        nm.className = 'car-card-name';
+        nm.textContent = car.name;
+        const tag = document.createElement('span');
+        tag.className = 'car-card-tag';
+        tag.textContent = car.tagline;
+        labels.append(nm, tag);
+        btn.append(art, labels);
+        btn.addEventListener('click', () => {
+          this.audio.init();
+          this.selectGarageCar(car.id);
+        });
+        carGrid.appendChild(btn);
+        this._carTiles.set(car.id, { btn, art });
+      }
+    }
+
+    const makeSwatches = (containerId, colors, key) => {
+      const container = $(containerId);
+      const map = new Map();
+      if (!container) return map;
+      container.innerHTML = '';
+      for (const color of colors) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch';
+        btn.dataset.color = color;
+        btn.style.setProperty('--swatch', color);
+        btn.setAttribute('aria-label', `${key === 'color' ? 'Paint' : 'Accent'} ${color}`);
+        btn.setAttribute('aria-pressed', 'false');
+        btn.addEventListener('click', () => {
+          this.audio.uiClick();
+          this.updateGarageLook({ [key]: color });
+        });
+        container.appendChild(btn);
+        map.set(color, btn);
+      }
+      return map;
+    };
+    this._bodySwatches = makeSwatches('body-swatches', BODY_SWATCHES, 'color');
+    this._accentSwatches = makeSwatches('accent-swatches', ACCENT_SWATCHES, 'accent');
+
+    const designs = $('garage-designs');
+    this._designButtons = new Map();
+    if (designs) {
+      designs.innerHTML = '';
+      for (const d of DESIGNS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'design-btn';
+        btn.dataset.design = d.id;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.textContent = d.name;
+        btn.addEventListener('click', () => {
+          this.audio.uiClick();
+          this.updateGarageLook({ design: d.id });
+        });
+        designs.appendChild(btn);
+        this._designButtons.set(d.id, btn);
+      }
+    }
+  }
+
+  _renderGarageUi() {
+    const id = this.garage.selected;
+    const car = CAR_BY_ID[id];
+    const look = this.garage.looks[id];
+    if (!car || !look) return;
+    if (this._carTiles) {
+      for (const [carId, tile] of this._carTiles) {
+        const selected = carId === id;
+        tile.btn.classList.toggle('is-selected', selected);
+        tile.btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        tile.art.innerHTML = carCardSvg(carId, this.garage.looks[carId]);
+      }
+    }
+    const nameEl = $('garage-preview-name');
+    if (nameEl) nameEl.textContent = car.name;
+    const tagEl = $('garage-preview-tagline');
+    if (tagEl) tagEl.textContent = car.tagline;
+    const colorVal = $('garage-color-value');
+    if (colorVal) colorVal.textContent = look.color.toUpperCase();
+    const accentVal = $('garage-accent-value');
+    if (accentVal) accentVal.textContent = look.accent.toUpperCase();
+    const colorInput = $('garage-color');
+    if (colorInput && colorInput.value !== look.color) colorInput.value = look.color;
+    const accentInput = $('garage-accent');
+    if (accentInput && accentInput.value !== look.accent) accentInput.value = look.accent;
+    if (this._bodySwatches) {
+      for (const [color, btn] of this._bodySwatches) {
+        const sel = color === look.color;
+        btn.classList.toggle('is-selected', sel);
+        btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      }
+    }
+    if (this._accentSwatches) {
+      for (const [color, btn] of this._accentSwatches) {
+        const sel = color === look.accent;
+        btn.classList.toggle('is-selected', sel);
+        btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      }
+    }
+    if (this._designButtons) {
+      for (const [designId, btn] of this._designButtons) {
+        const sel = designId === look.design;
+        btn.classList.toggle('is-selected', sel);
+        btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      }
+    }
+    const note = $('garage-design-note');
+    if (note) {
+      const d = DESIGNS.find((x) => x.id === look.design) || DESIGNS[0];
+      note.textContent = `${d.name} — ${d.note}`;
+    }
+    for (const inputId of ['garage-name', 'player-name', 'results-name-input']) {
+      const el = $(inputId);
+      if (el && document.activeElement !== el) el.value = this.playerName || '';
+    }
+  }
+
+  /** Update the remembered driver name and keep all name fields in sync. */
+  _setPlayerName(raw, { source = null, persist = true } = {}) {
+    const cleaned = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_NAME_LENGTH);
+    this.playerName = cleaned;
+    if (persist) savePlayerName(cleaned);
+    for (const id of ['garage-name', 'player-name', 'results-name-input']) {
+      const el = $(id);
+      if (el && el !== source && document.activeElement !== el) el.value = cleaned;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -258,7 +486,22 @@ export class Game {
       this.showScreen('tracks');
       this._refreshMenu();
     });
-    $('btn-settings').addEventListener('click', () => {
+    $('btn-garage').addEventListener('click', () => {
+      this.audio.init();
+      this.audio.uiClick();
+      this._renderGarageUi();
+      this.showScreen('garage');
+    });
+    $('btn-options').addEventListener('click', () => {
+      this.audio.init();
+      this.audio.uiClick();
+      this.showScreen('options');
+    });
+    $('btn-options-back').addEventListener('click', () => {
+      this.audio.uiClick();
+      this.showScreen('menu');
+    });
+    $('btn-options-settings').addEventListener('click', () => {
       this.audio.init();
       this.audio.uiClick();
       this._applySettingsUi();
@@ -268,34 +511,114 @@ export class Game {
       this.audio.uiClick();
       this.showScreen('menu');
     });
-    $('btn-settings-back').addEventListener('click', () => {
+    $('btn-garage-back').addEventListener('click', () => {
       this.audio.uiClick();
       this.showScreen('menu');
+    });
+    $('btn-garage-done').addEventListener('click', () => {
+      this.audio.uiClick();
+      this._refreshMenu();
+      this.showScreen('menu');
+    });
+    $('btn-garage-tracks').addEventListener('click', () => {
+      this.audio.uiClick();
+      this._refreshMenu();
+      this.showScreen('tracks');
+    });
+    $('btn-settings-back').addEventListener('click', () => {
+      this.audio.uiClick();
+      this.showScreen('options');
     });
 
     $('btn-start').addEventListener('click', () => {
       this.audio.init();
+      this.raceGhost = null;
       this.startRun();
     });
 
-    // Driver name for the leaderboards.
+    // Ghost replay viewer controls.
+    $('btn-ghost-race').addEventListener('click', () => this._raceGhostEntry());
+    $('btn-ghost-replay').addEventListener('click', () => this._replayGhostView());
+    $('btn-ghost-back').addEventListener('click', () => this._exitGhostView());
+
+    // Driver name (synced between garage, track chooser and race results).
     const nameInput = $('player-name');
     if (nameInput) {
       nameInput.value = this.playerName || '';
-      nameInput.addEventListener('input', (e) => {
-        this.playerName = e.target.value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_NAME_LENGTH);
-        savePlayerName(this.playerName);
-      });
+      nameInput.addEventListener('input', (e) => this._setPlayerName(e.target.value, { source: nameInput }));
       nameInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          this.playerName = nameInput.value;
-          savePlayerName(this.playerName);
+          this._setPlayerName(nameInput.value, { source: nameInput });
           nameInput.blur();
-          if (this.state === 'menu') this.startRun();
+          if (this.state === 'menu') {
+            this.raceGhost = null;
+            this.startRun();
+          }
         }
       });
     }
+    const garageName = $('garage-name');
+    if (garageName) {
+      garageName.value = this.playerName || '';
+      garageName.addEventListener('input', (e) => this._setPlayerName(e.target.value, { source: garageName }));
+      garageName.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this._setPlayerName(garageName.value, { source: garageName });
+          garageName.blur();
+        }
+      });
+    }
+    const garageColor = $('garage-color');
+    if (garageColor) {
+      garageColor.addEventListener('input', (e) => this.updateGarageLook({ color: e.target.value }));
+    }
+    const garageAccent = $('garage-accent');
+    if (garageAccent) {
+      garageAccent.addEventListener('input', (e) => this.updateGarageLook({ accent: e.target.value }));
+    }
+    // Drag anywhere in the showroom area to orbit the car freely.
+    const showcase = document.querySelector('.garage-showcase');
+    if (showcase) {
+      let drag = null;
+      showcase.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        try { showcase.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        showcase.classList.add('is-dragging');
+        e.preventDefault();
+      });
+      showcase.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x;
+        const dy = e.clientY - drag.y;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
+        this.cameraCtrl?.orbitGarage(dx, dy);
+      });
+      const endDrag = (e) => {
+        if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+        drag = null;
+        showcase.classList.remove('is-dragging');
+        try { showcase.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      };
+      showcase.addEventListener('pointerup', endDrag);
+      showcase.addEventListener('pointercancel', endDrag);
+    }
+    const resultsName = $('results-name-input');
+    if (resultsName) {
+      resultsName.addEventListener('input', (e) => this._setPlayerName(e.target.value, { source: resultsName }));
+      resultsName.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          resultsName.blur();
+          this._addResultToLeaderboard();
+        }
+      });
+    }
+    $('btn-add-leaderboard').addEventListener('click', () => this._addResultToLeaderboard());
+    $('btn-skip-leaderboard').addEventListener('click', () => this._skipLeaderboard());
 
     // Volume sliders in Settings.
     for (const [id, key] of [['sfx-volume', 'sfx'], ['music-volume', 'music']]) {
@@ -336,25 +659,37 @@ export class Game {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (this.state === 'racing' || this.state === 'countdown') {
+        if (this.state === 'spectating') {
+          if (e.code === 'Escape') {
+            e.preventDefault();
+            this._exitGhostView();
+          }
+        } else if (this.state === 'racing' || this.state === 'countdown') {
           e.preventDefault();
           this.pause();
         } else if (this.state === 'paused') {
           e.preventDefault();
           this.resume();
-        } else if (this.state === 'menu' && (this.activeScreen === 'tracks' || this.activeScreen === 'settings')) {
+        } else if (this.state === 'menu' && this.activeScreen === 'settings') {
+          e.preventDefault();
+          this.showScreen('options');
+        } else if (this.state === 'menu' && (this.activeScreen === 'tracks' || this.activeScreen === 'options' || this.activeScreen === 'garage')) {
           e.preventDefault();
           this.showScreen('menu');
         }
         return;
       }
       if (e.code === 'KeyR') {
-        if (this.state === 'racing') {
-          e.preventDefault();
-          this.resetToTrack();
-        } else if (this.state === 'paused') {
-          e.preventDefault();
-          this.restartRun();
+        // Single R does nothing; double-tap R quickly completely restarts the run.
+        const now = performance.now();
+        if (this._lastRPress && now - this._lastRPress <= DOUBLE_R_MS) {
+          this._lastRPress = 0;
+          if (this.state === 'racing' || this.state === 'countdown' || this.state === 'paused') {
+            e.preventDefault();
+            this.restartRun();
+          }
+        } else {
+          this._lastRPress = now;
         }
         return;
       }
@@ -371,7 +706,19 @@ export class Game {
           this._refreshMenu();
         } else if (this.state === 'menu' && this.activeScreen === 'tracks') {
           e.preventDefault();
+          this.raceGhost = null;
           this.startRun();
+        } else if (this.state === 'menu' && this.activeScreen === 'garage') {
+          e.preventDefault();
+          this._refreshMenu();
+          this.showScreen('tracks');
+        } else if (this.state === 'menu' && this.activeScreen === 'options') {
+          e.preventDefault();
+          this._applySettingsUi();
+          this.showScreen('settings');
+        } else if (this.state === 'menu' && this.activeScreen === 'settings') {
+          e.preventDefault();
+          this.showScreen('options');
         } else if (this.state === 'finished') {
           e.preventDefault();
           this.startRun();
@@ -442,7 +789,7 @@ export class Game {
     if (!this.audio.muted) this.audio.uiClick();
   }
 
-  _renderLeaderboard(listEl, entries, { highlightId = null, emptyText = '' } = {}) {
+  _renderLeaderboard(listEl, entries, { highlightId = null, emptyText = '', source = 'menu' } = {}) {
     if (!listEl) return;
     listEl.innerHTML = '';
     if (!entries || entries.length === 0) {
@@ -454,8 +801,23 @@ export class Game {
     }
     entries.forEach((entry, i) => {
       const li = document.createElement('li');
-      li.className = 'leaderboard-row';
+      li.className = 'leaderboard-row is-clickable';
       if (highlightId && entry.id === highlightId) li.classList.add('is-you');
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      const canReplay = entry.hasGhost === true || Array.isArray(entry.ghost);
+      li.title = canReplay
+        ? `Watch ${entry.name}'s run or race against their ghost`
+        : `Check for ${entry.name}'s ghost replay`;
+      const pick = () => this._openGhostEntry(entry, source);
+      li.addEventListener('click', pick);
+      li.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          pick();
+        }
+      });
       const rank = document.createElement('span');
       rank.className = 'lb-rank';
       rank.textContent = String(i + 1);
@@ -465,7 +827,11 @@ export class Game {
       const time = document.createElement('span');
       time.className = 'lb-time';
       time.textContent = formatTime(entry.time);
-      li.append(rank, name, time);
+      const ghost = document.createElement('span');
+      ghost.className = 'lb-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.textContent = '▶';
+      li.append(rank, name, time, ghost);
       listEl.appendChild(li);
     });
   }
@@ -526,11 +892,14 @@ export class Game {
     if (lbTitle) lbTitle.textContent = def.name;
     this._renderLeaderboard($('menu-leaderboard'), loadLeaderboard(def.id), {
       emptyText: 'No times yet — be the first on the board!',
+      source: 'menu',
     });
     this._refreshGlobalLeaderboard(def.id);
 
-    const input = $('player-name');
-    if (input && document.activeElement !== input) input.value = this.playerName || '';
+    for (const inputId of ['player-name', 'garage-name', 'results-name-input']) {
+      const input = $(inputId);
+      if (input && document.activeElement !== input) input.value = this.playerName || '';
+    }
   }
 
   _refreshGlobalLeaderboard(trackId) {
@@ -541,6 +910,7 @@ export class Game {
         if (this.state !== 'menu') return;
         this._renderLeaderboard($('menu-leaderboard'), entries, {
           emptyText: 'No times yet — be the first on the board!',
+          source: 'menu',
         });
       })
       .catch(() => {
@@ -548,27 +918,308 @@ export class Game {
       });
   }
 
-  _submitGlobalEntry(trackId, results, payload) {
-    submitGlobalLeaderboardEntry(trackId, payload)
-      .then((remote) => {
-        if (results !== this.results) return;
-        cacheLeaderboard(trackId, remote.entries);
-        results.leaderboardEntries = remote.entries;
-        results.rank = remote.rank;
-        if (remote.entry) results.entryId = remote.entry.id;
-        if (this.state === 'finished') {
-          this._populateResults();
-        } else if (this.state === 'menu' && this.trackId === trackId) {
-          // A menu refresh may have raced this upload; show the fresh board.
-          this._leaderboardReq++;
-          this._renderLeaderboard($('menu-leaderboard'), remote.entries, {
+  /** Pull the latest global board after a lap so the placement shown in the
+   *  "add to leaderboard?" prompt reflects every known time. */
+  _refreshResultsBoard(trackId, results) {
+    const req = ++this._resultsBoardReq;
+    refreshGlobalLeaderboard(trackId)
+      .then((entries) => {
+        if (req !== this._resultsBoardReq || results !== this.results) return;
+        results.leaderboardEntries = entries;
+        if (results.leaderboardStatus === 'prompt') {
+          results.placement = placementForTime(entries, results.time);
+        }
+        if (this.state === 'finished') this._populateResults();
+        else if (this.state === 'menu' && this.trackId === trackId) {
+          this._renderLeaderboard($('menu-leaderboard'), entries, {
             emptyText: 'No times yet — be the first on the board!',
+            source: 'menu',
           });
         }
       })
       .catch(() => {
-        // Offline: the locally added fallback entry remains on screen.
+        // Offline or no API (e.g. Vite dev): keep the cached local board.
       });
+  }
+
+  /** User confirmed adding this lap to the leaderboard from the results prompt. */
+  _addResultToLeaderboard() {
+    const r = this.results;
+    if (this.state !== 'finished' || !r || r.leaderboardStatus !== 'prompt') return;
+    this.audio.init();
+    this.audio.uiClick();
+    const input = $('results-name-input');
+    if (input) this._setPlayerName(input.value, { source: input });
+    const name = sanitizeName(this.playerName || DEFAULT_NAME);
+    if (!this.playerName || !this.playerName.trim()) this._setPlayerName(name);
+    r.playerName = name;
+    r.leaderboardStatus = 'submitting';
+    const trackId = this.trackId;
+    ++this._resultsBoardReq; // invalidate any in-flight board refresh
+    this._populateResults();
+
+    submitGlobalLeaderboardEntry(trackId, { name, time: r.time, ghost: r.ghost })
+      .then((remote) => {
+        cacheLeaderboard(trackId, remote.entries);
+        if (this.results === r) {
+          r.leaderboardEntries = remote.entries;
+          r.rank = remote.rank;
+          if (remote.rank) r.placement = remote.rank;
+          if (remote.entry) r.entryId = remote.entry.id;
+          r.leaderboardStatus = 'added';
+          if (this.state === 'finished') this._populateResults();
+        }
+        if (this.state === 'menu' && this.trackId === trackId) {
+          this._leaderboardReq++;
+          this._renderLeaderboard($('menu-leaderboard'), remote.entries, {
+            emptyText: 'No times yet — be the first on the board!',
+            source: 'menu',
+          });
+        }
+      })
+      .catch(() => {
+        // Offline / no API: save the run on the local board (synced later).
+        const lb = addLeaderboardEntry(trackId, { name, time: r.time, ghost: r.ghost });
+        if (this.results !== r) return;
+        r.leaderboardEntries = lb.entries;
+        r.rank = lb.rank;
+        if (lb.rank) r.placement = lb.rank;
+        r.entryId = lb.entry ? lb.entry.id : null;
+        r.addedOffline = true;
+        r.leaderboardStatus = 'added';
+        if (this.state === 'finished') this._populateResults();
+      });
+  }
+
+  _skipLeaderboard() {
+    const r = this.results;
+    if (this.state !== 'finished' || !r || r.leaderboardStatus !== 'prompt') return;
+    this.audio.uiClick();
+    r.leaderboardStatus = 'skipped';
+    this._populateResults();
+    const btn = $('btn-again');
+    if (btn) btn.focus({ preventScroll: true });
+  }
+
+  // -------------------------------------------------------------------------
+  // Ghost replays (click a leaderboard entry to watch or race its ghost)
+  // -------------------------------------------------------------------------
+
+  _toast(text) {
+    const el = $('toast');
+    if (!el) return;
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    if (!text) {
+      el.classList.add('is-hidden');
+      el.textContent = '';
+      return;
+    }
+    el.textContent = text;
+    el.classList.remove('is-hidden');
+    this._toastTimer = setTimeout(() => {
+      this._toastTimer = null;
+      const t = $('toast');
+      if (t) t.classList.add('is-hidden');
+    }, 2600);
+  }
+
+  async _resolveEntryGhost(trackId, entry) {
+    if (Array.isArray(entry.ghost) && entry.ghost.length >= 2) return entry.ghost;
+    if (entry.hasGhost === false || !entry.id) return null;
+    try {
+      const ghost = await fetchEntryGhost(trackId, entry.id);
+      entry.ghost = ghost;
+      entry.hasGhost = true;
+      cacheEntryGhost(trackId, entry.id, ghost);
+      return ghost;
+    } catch {
+      return null;
+    }
+  }
+
+  async _openGhostEntry(entry, source = 'menu') {
+    if (!entry) return;
+    const allowed = (this.state === 'menu' && this.activeScreen === 'tracks')
+      || (this.state === 'finished' && this.activeScreen === 'results');
+    if (!allowed) return;
+    const trackId = this.trackId;
+    this.audio.init();
+    this.audio.uiClick();
+    const displayName = sanitizeName(entry.name);
+    this._toast(`Loading ${displayName}'s ghost…`);
+    const ghost = await this._resolveEntryGhost(trackId, entry);
+    if (!ghost) {
+      this._toast(`No ghost replay is saved for ${displayName}'s run yet.`);
+      return;
+    }
+    if (this.trackId !== trackId) return;
+    const stillAllowed = (this.state === 'menu' && this.activeScreen === 'tracks')
+      || (this.state === 'finished' && this.activeScreen === 'results');
+    if (!stillAllowed) return;
+    this._startGhostView({ name: displayName, time: entry.time, samples: ghost, source });
+  }
+
+  _startGhostView({ name, time, samples, source }) {
+    this._ghostReturn = { state: this.state, screen: this.activeScreen, source };
+    this.spectate = {
+      name,
+      time,
+      samples,
+      player: new GhostPlayer(samples),
+      duration: Math.max(0.1, Number(samples[samples.length - 1][0]) || 0.1),
+      elapsed: 0,
+      finished: false,
+    };
+    this._blurActive();
+    this.input.clear();
+    this.hud.showCountdown(null);
+    this.hud.hide();
+    this.state = 'spectating';
+    this.roadster.root.visible = false;
+    this.ghostRoadster.root.visible = true;
+    this._setGhostTint(true);
+    this.showScreen('ghost');
+    this._populateGhostView();
+    this._syncSpectateGhost(0.016, true);
+    this._toast(null);
+  }
+
+  _ghostSampleAt(sp, t) {
+    const clamped = Math.max(0, Math.min(t, sp.duration - 0.001));
+    const p = sp.player.sampleAt(clamped);
+    if (p) return p;
+    const last = sp.samples[sp.samples.length - 1];
+    return { x: last[1], z: last[2], heading: last[3] };
+  }
+
+  _syncSpectateGhost(dt, snap = false) {
+    const sp = this.spectate;
+    if (!sp) return;
+    const t = Math.min(sp.elapsed, sp.duration - 0.001);
+    const a = this._ghostSampleAt(sp, t);
+    const probe = 0.05;
+    const b = this._ghostSampleAt(sp, t + probe);
+    const vx = (b.x - a.x) / probe;
+    const vz = (b.z - a.z) / probe;
+    const speed = Math.hypot(vx, vz);
+    const fake = { x: a.x, z: a.z, heading: a.heading, vx, vz, speed, vLong: speed };
+    const g = this.ghostRoadster.root;
+    g.visible = true;
+    g.position.set(a.x, ROAD_Y + 0.02, a.z);
+    g.rotation.set(0, a.heading, 0);
+    if (snap) {
+      this.cameraCtrl.yaw = a.heading;
+      this.cameraCtrl.trauma = 0;
+      this.cameraCtrl.intro = null;
+    }
+    this.cameraCtrl.updateFollow(snap ? 0.016 : dt, fake);
+    this._updateSun(a.x, a.z, false);
+  }
+
+  _populateGhostView() {
+    const sp = this.spectate;
+    if (!sp) return;
+    const nameEl = $('ghost-view-name');
+    if (nameEl) nameEl.textContent = sp.name;
+    const timeEl = $('ghost-view-time');
+    if (timeEl) timeEl.textContent = formatTime(sp.time);
+    const trackEl = $('ghost-view-track');
+    if (trackEl) trackEl.textContent = this.currentDef?.name || '';
+    this._updateGhostViewHud();
+  }
+
+  _updateGhostViewHud() {
+    const sp = this.spectate;
+    if (!sp) return;
+    const elapsed = $('ghost-view-elapsed');
+    if (elapsed) elapsed.textContent = formatTime(sp.elapsed);
+    const status = $('ghost-view-status');
+    if (status) {
+      status.textContent = sp.finished ? 'FINISHED' : 'PLAYING';
+      status.classList.toggle('is-playing', !sp.finished);
+    }
+    const fill = $('ghost-view-progress-fill');
+    if (fill) {
+      const pct = clamp((sp.elapsed / sp.duration) * 100, 0, 100);
+      fill.style.width = `${pct.toFixed(1)}%`;
+    }
+  }
+
+  _updateSpectating(dt) {
+    const sp = this.spectate;
+    if (!sp) return;
+    if (!sp.finished) {
+      sp.elapsed = Math.min(sp.duration, sp.elapsed + dt);
+      if (sp.elapsed >= sp.duration - 1e-6) {
+        sp.elapsed = sp.duration;
+        sp.finished = true;
+      }
+    }
+    this._syncSpectateGhost(dt, false);
+    this.effects.update(dt, null);
+    this._updateGhostViewHud();
+  }
+
+  _replayGhostView() {
+    if (this.state !== 'spectating' || !this.spectate) return;
+    this.audio.uiClick();
+    this.spectate.elapsed = 0;
+    this.spectate.finished = false;
+    this._syncSpectateGhost(0.016, true);
+    this._updateGhostViewHud();
+  }
+
+  _raceGhostEntry() {
+    if (this.state !== 'spectating' || !this.spectate) return;
+    const { name, time, samples } = this.spectate;
+    this.audio.init();
+    this.audio.uiClick();
+    this.spectate = null;
+    this._ghostReturn = null;
+    this.raceGhost = { name, time, samples };
+    this.ghostRoadster.root.visible = false;
+    this.roadster.root.visible = true;
+    this.ghostPos = null;
+    this.ghostPlayer = null;
+    this.startRun();
+  }
+
+  _exitGhostView() {
+    if (this.state !== 'spectating') return;
+    const ret = this._ghostReturn || { state: 'menu', screen: 'tracks' };
+    this.spectate = null;
+    this._ghostReturn = null;
+    this.roadster.root.visible = true;
+    this.ghostRoadster.root.visible = false;
+    this._setGhostTint(false);
+    this.ghostPos = null;
+    this.ghostPlayer = null;
+    this.input.clear();
+    this._blurActive();
+    this.audio.uiClick();
+    this._toast(null);
+    if (ret.state === 'finished') {
+      this.state = 'finished';
+      this.showScreen('results');
+      this._populateResults();
+      this.syncCarVisual(0.016);
+      this.cameraCtrl.updateFollow(0.016, this.car);
+      this._updateSun(this.car.x, this.car.z, false);
+    } else {
+      this.state = 'menu';
+      this.save = loadSave(this.trackId);
+      this._refreshMenu();
+      this.physics.resetToStart();
+      this.effects.reset();
+      this.syncCarVisual(0.016);
+      this.cameraCtrl.updateMenu(0);
+      this.world.update(0, this.worldTime);
+      this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
+      this.showScreen('tracks');
+    }
   }
 
   _escapeHtml(str) {
@@ -591,14 +1242,49 @@ export class Game {
     const badge = $('results-badge');
     badge.classList.toggle('is-hidden', !r.isNewBest);
 
+    const status = r.leaderboardStatus || 'prompt';
+    const prompt = $('results-lb-prompt');
+    if (prompt) prompt.classList.toggle('is-hidden', status !== 'prompt' && status !== 'submitting');
+    if (status === 'prompt' || status === 'submitting') {
+      const place = r.rank || r.placement || 1;
+      const placeEl = $('results-placement');
+      if (placeEl) placeEl.textContent = `#${place}`;
+      const titleEl = $('results-placement-title');
+      if (titleEl) titleEl.textContent = `You placed #${place}!`;
+      const subEl = $('results-placement-sub');
+      if (subEl) {
+        subEl.textContent = place <= 10
+          ? `Add your name to the ${this.currentDef.name} leaderboard?`
+          : `That's outside the top 10 — add your time to the board anyway?`;
+      }
+      const nameInput = $('results-name-input');
+      if (nameInput && document.activeElement !== nameInput) nameInput.value = this.playerName || '';
+      const submitting = status === 'submitting';
+      const addBtn = $('btn-add-leaderboard');
+      if (addBtn) {
+        addBtn.disabled = submitting;
+        addBtn.textContent = submitting ? 'Adding…' : 'Add to Leaderboard';
+      }
+      const skipBtn = $('btn-skip-leaderboard');
+      if (skipBtn) skipBtn.disabled = submitting;
+    }
     const rankNote = $('results-rank-note');
     if (rankNote) {
-      if (r.rank) {
-        rankNote.textContent = `${r.playerName} — #${r.rank} on ${this.currentDef.name}!`;
-        rankNote.classList.add('is-ranked');
-      } else {
-        rankNote.textContent = `${r.playerName} — outside the top 10 this run`;
-        rankNote.classList.remove('is-ranked');
+      rankNote.classList.toggle('is-hidden', status === 'prompt');
+      rankNote.classList.remove('is-ranked');
+      if (status === 'prompt') {
+        rankNote.textContent = '';
+      } else if (status === 'submitting') {
+        rankNote.textContent = 'Adding your time to the leaderboard…';
+      } else if (status === 'added') {
+        if (r.rank) {
+          rankNote.textContent = `Added ${r.playerName} — #${r.rank} on ${this.currentDef.name}!`;
+          rankNote.classList.add('is-ranked');
+        } else {
+          rankNote.textContent = `Added ${r.playerName} — #${r.placement} (outside the top 10)`;
+        }
+      } else if (status === 'skipped') {
+        rankNote.textContent = 'Not added to the leaderboard — your best lap is still saved.';
       }
     }
     const resultsTrack = $('results-track-name');
@@ -606,6 +1292,7 @@ export class Game {
     this._renderLeaderboard($('results-leaderboard'), r.leaderboardEntries || [], {
       highlightId: r.entryId,
       emptyText: 'No leaderboard times yet.',
+      source: 'results',
     });
 
     const list = $('attempts-list');
@@ -623,12 +1310,28 @@ export class Game {
   }
 
   showScreen(name) {
+    const prev = this.activeScreen;
     for (const id of SCREEN_IDS) {
       $(id).classList.toggle('is-hidden', id !== `screen-${name}`);
     }
     this.activeScreen = name || null;
     document.body.classList.toggle('has-overlay', !!name);
     this._pendingFocus = name && PRIMARY_BUTTONS[name] ? name : null;
+    if (this.state === 'menu' && this.cameraCtrl) {
+      if (name === 'garage') {
+        // Park the car part-way down the start straight so the bunting gate
+        // posts never swing between the showroom camera and the car.
+        this.showroomPose = this.track.poseAt(26, 0);
+        this.cameraCtrl.enterGarage();
+        this.cameraCtrl.updateGarage(0, this.showroomPose);
+        this._updateSun(this.showroomPose.x, this.showroomPose.z, false);
+      } else if (prev === 'garage') {
+        this.showroomPose = null;
+        this.syncCarVisual(0.016);
+        this.cameraCtrl.updateMenu(0);
+        this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
+      }
+    }
   }
 
   _blurActive() {
@@ -644,7 +1347,7 @@ export class Game {
   _applyPendingFocus() {
     const key = this._pendingFocus;
     if (!key) return;
-    const expected = key === 'pause' ? 'paused' : key === 'results' ? 'finished' : 'menu';
+    const expected = key === 'pause' ? 'paused' : key === 'results' ? 'finished' : key === 'ghost' ? 'spectating' : 'menu';
     this._pendingFocus = null;
     if (this.state !== expected || this.activeScreen !== key) return;
     const el = $(PRIMARY_BUTTONS[key]);
@@ -654,19 +1357,29 @@ export class Game {
   startRun() {
     this.audio.init();
     this._blurActive();
+    ++this._resultsBoardReq;
     this.showScreen(null);
     this._pendingFocus = null;
     this.ghostPlayer = null;
-    const best = this.save.best;
-    this.prevBestTime = best ? best.time : null;
+    const personalBest = this.save.best;
+    const opponent = this.raceGhost && Array.isArray(this.raceGhost.samples) && this.raceGhost.samples.length >= 2
+      ? this.raceGhost
+      : null;
+    const ghostSource = opponent
+      ? { time: opponent.time, samples: opponent.samples }
+      : personalBest
+        ? { time: personalBest.time, samples: personalBest.samples }
+        : null;
+    this.prevBestTime = ghostSource ? ghostSource.time : null;
+    this._setGhostTint(!!opponent);
     this.physics.resetToStart();
     this.ghostRoadster.root.visible = false;
     this.effects.reset();
     this.camera.trauma = 0;
     this.camera.startIntro(this.car);
     this.recorder = new LapRecorder(this.car);
-    if (best) {
-      this.ghostPlayer = new GhostPlayer(best.samples);
+    if (ghostSource) {
+      this.ghostPlayer = new GhostPlayer(ghostSource.samples);
       this.ghostPos = this.ghostPlayer.sampleAt(0);
       this._syncGhost();
     } else {
@@ -681,6 +1394,7 @@ export class Game {
     this.runTopSpeed = 0;
     this.input.clear();
     this.hud.reset();
+    this.hud.setBestLabel(opponent ? 'GHOST' : 'BEST');
     this.hud.setBest(this.prevBestTime);
     this.hud.show();
     this.hud.showCountdown('3');
@@ -731,6 +1445,8 @@ export class Game {
     this._blurActive();
     this.input.clear();
     this.state = 'menu';
+    this.raceGhost = null;
+    this._setGhostTint(false);
     this.hud.hide();
     this.hud.showCountdown(null);
     this.ghostRoadster.root.visible = false;
@@ -764,8 +1480,8 @@ export class Game {
     const trackId = this.trackId;
     const result = commitRun(this.save, { time, samples }, trackId);
     this.save = result.save;
-    const playerName = sanitizeName(this.playerName || DEFAULT_NAME);
-    const lb = addLeaderboardEntry(trackId, { name: playerName, time });
+    const entries = loadLeaderboard(trackId);
+    const placement = placementForTime(entries, time);
     this.results = {
       time,
       isNewBest: result.isNewBest,
@@ -773,10 +1489,14 @@ export class Game {
       prevBestTime: result.prevBestTime,
       bestTime: this.save.best.time,
       topSpeed: this.runTopSpeed,
-      playerName,
-      rank: lb.rank,
-      entryId: lb.entry ? lb.entry.id : null,
-      leaderboardEntries: lb.entries,
+      playerName: this.playerName ? sanitizeName(this.playerName) : '',
+      rank: null,
+      placement,
+      entryId: null,
+      leaderboardEntries: entries,
+      leaderboardStatus: 'prompt',
+      addedOffline: false,
+      ghost: compressGhostSamples(samples),
     };
     this.state = 'finished';
     this.physAcc = 0;
@@ -789,7 +1509,9 @@ export class Game {
     this._populateResults();
     this.showScreen('results');
     this.audio.finishChime();
-    this._submitGlobalEntry(trackId, this.results, { name: playerName, time });
+    // Refresh the global board in the background and update the placement note;
+    // the entry is only added once the player confirms in the prompt.
+    this._refreshResultsBoard(trackId, this.results);
   }
 
   // -------------------------------------------------------------------------
@@ -804,8 +1526,15 @@ export class Game {
 
     switch (this.state) {
       case 'menu':
-        this.camera.updateMenu(dt);
-        this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
+        if (this.activeScreen === 'garage') {
+          const pose = this.showroomPose || this.car;
+          this.syncCarVisual(dt);
+          this.camera.updateGarage(dt, pose);
+          this._updateSun(pose.x, pose.z, false);
+        } else {
+          this.camera.updateMenu(dt);
+          this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
+        }
         break;
       case 'countdown':
         this._updateCountdown(dt);
@@ -818,10 +1547,13 @@ export class Game {
       case 'finished':
         this._updateFinished(dt);
         break;
+      case 'spectating':
+        this._updateSpectating(dt);
+        break;
       default:
         break;
     }
-    this.audio.update(this.state, this.state === 'menu' ? null : this.car);
+    this.audio.update(this.state, this.state === 'menu' || this.state === 'spectating' ? null : this.car);
   }
 
   _updateCountdown(dt) {
@@ -951,6 +1683,12 @@ export class Game {
     const vr = this.physics.getVisualRoot();
     root.position.set(vr.x, vr.y + ROAD_Y, vr.z);
     root.quaternion.set(car.qx, car.qy, car.qz, car.qw);
+    if (this.state === 'menu' && this.activeScreen === 'garage' && this.showroomPose) {
+      const sp = this.showroomPose;
+      const h = sp.heading || 0;
+      root.position.set(sp.x, ROAD_Y, sp.z);
+      root.quaternion.set(0, Math.sin(h / 2), 0, Math.cos(h / 2));
+    }
     if (this.roadster.body) {
       this.roadster.body.rotation.x = car.bodyPitch || 0;
       this.roadster.body.rotation.z = car.bodyRoll || 0;

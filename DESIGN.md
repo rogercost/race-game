@@ -1,6 +1,6 @@
 # PolyDrift — Design Brief
 
-A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, eight handcrafted themed circuits, per-track ghosts and global leaderboards, one perfect lap. Blocky arcade display type, angular polygonal UI panels and faceted menu backgrounds carry the low-poly look into the interface.
+A sunny, low-poly top-down drift time trial. Four customizable garage cars, eight handcrafted themed circuits, per-track ghosts and global leaderboards, one perfect lap. Blocky arcade display type, angular polygonal UI panels and faceted menu backgrounds carry the low-poly look into the interface.
 
 ## Driving
 
@@ -9,7 +9,7 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
   - Steering adds yaw torque proportional to `sqrt(speed)`; yaw has inertia and a self-alignment torque pulls the nose back toward the direction of travel. Steering applies immediately (no progressive ramp or speed-sensitive lock), so holding full lock at speed spins the tail out, DS6-style short taps sustain a steady ~45° drift, and releasing or counter-steering recovers the slide.
   - The Scratch "cobra" handling values (grip 0.98, angular friction 0.9, coast friction 0.99, turn speed 0.37, turn resistance 0.01) are converted to 120 Hz rates, tightened slightly (grip 0.975, angular friction 0.885) for more precise, planted lines, and rescaled to a 48 m/s (~173 km/h) top speed with a 2.2 s engine spool: scalar-driven launch (~0–100 km/h in ~2.4 s, ~150 km/h in ~3.9 s), ~72 s autopilot lap of Lighthouse Loop, a slightly tighter ~40–45° held-tap drift and reverse capped at ~17 m/s (~62 km/h).
   - Barrier lines are tested against the coupe's oriented footprint; normal velocity reflects with a 0.2 bounce (Scratch's `-1.2` impulse) and the engine scalar is multiplied by the travel-direction dot product before/after the hit. Impacts still register for camera shake, sparks and sound.
-- **Forgiving runoff:** running wide is a soft time penalty rather than a trap — grip decay rises slightly (×1.2), drive keeps 80% force, the engine scalar caps at 24 m/s (~86 km/h) and light extra drag slows the coupe while kicking up dust, so it can keep rolling and recover. There is no auto-reset; a manual reset key (`R`) puts you back on the racing line facing forward with zeroed velocities while keeping the lap clock running and progress intact. Body roll, brake dive, squat and wheel travel are cosmetic suspension read-outs over the planar DS6 model.
+- **Forgiving runoff:** running wide is a soft time penalty rather than a trap — grip decay rises slightly (×1.2), drive keeps 80% force, the engine scalar caps at 24 m/s (~86 km/h) and light extra drag slows the coupe while kicking up dust, so it can keep rolling and recover. There is no auto-reset; the HUD reset button puts you back on the racing line facing forward with zeroed velocities while keeping the lap clock running and progress intact (keyboard `R` no longer resets; double-tap `R` restarts the whole run). Body roll, brake dive, squat and wheel travel are cosmetic suspension read-outs over the planar DS6 model.
 - **Retro wedge coupe:** faceted pale-mint two-door matching the Unreal reference side profile — low smooth wedge body with a lower, tighter black roof and a single large opaque black side-glass/hatch sail per side (no B-pillar), rectangular lamps in black housings, blank white front plate, black bumper openings and beltline trim, amber corner/side markers, thick angular black wheel-arch lips, tuck-in black tires with pale gray dish wheels, tinted windshield over two taupe seats and a steering wheel, and a modest body-color rear spoiler over a body-colored rear bumper. All bodywork is procedural; no external assets.
 
 ## Camera & World
@@ -30,23 +30,23 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 
 ## Session Flow
 
-1. **Home → Track chooser wizard:** the simplified home screen shows a small "Steven's" kicker above the POLYDRIFT title and offers **Play** and **Settings** only. Play opens the track chooser with the 8-track list on the right and a large slow-pan preview of the selected circuit on the left (track name/blurb/stats/best card, driver name, leaderboard, Start Race). Picking a track swaps the 3D preview, palette, minimap and leaderboard immediately; the last chosen track is remembered. Settings holds SFX/Music volume sliders and Touch controls Auto/On/Off (Auto device detection is the default). Starting a race begins the camera high above the scene and eases it down into the chase pose before GO.
+1. **Home → Garage / Options / Track chooser wizard:** the simplified home screen shows a small "Steven's" kicker above the POLYDRIFT title and offers **Play**, **Garage** and **Options**. Garage opens a close-up showroom of the selected car with driver-name entry, four car cards (Coastal Coupe, Apex 80, Blackwing GT, Crimson Proto), preset/custom paint and accent colors, four livery designs (Clean, Racing Stripes, Side Stripe, Two-Tone) and Done / Choose Track actions; the showroom camera orbits by dragging and each car remembers its own look in `localStorage`. Options shows "Made by Steven", a **Settings** button (SFX/Music volume sliders and Touch controls Auto/On/Off; back returns to Options) and the keyboard keybinds list, including double-tap `R` to restart a run completely. Play opens the track chooser with the 8-track list on the right and a large slow-pan preview of the selected circuit on the left (track name/blurb/stats/best card, driver name, leaderboard, Start Race). Picking a track swaps the 3D preview, palette, minimap and leaderboard immediately; the last chosen track is remembered. Starting a race begins the camera high above the scene and eases it down into the chase pose before GO.
 2. **3-2-1-GO** standing start; the single-lap timer starts at GO. The car launches with all four wheels on the ground and no scripted wheelie.
 3. **One timed lap.** Completing the full circuit ends the run.
-4. **Results screen:** lap time, previous best comparison, "New Best!" badge when applicable, driver placement note, **track leaderboard** with the new run highlighted, recent attempts list, and Race Again / Main Menu.
+4. **Results screen:** lap time, previous best comparison, "New Best!" badge when applicable, a **leaderboard prompt** showing the run's placement and asking for the driver name plus whether to add the run to the track's leaderboard (Add to Leaderboard / No thanks — skipping still saves the best lap and ghost), then the **track leaderboard** with any added run highlighted, recent attempts list, and Race Again / Main Menu.
 
 ## Ghost & Timing
 
 - Translucent **ghost coupe** replays the saved best lap for the selected track in real time alongside the player from GO (recorded at 20 Hz and interpolated).
 - **Live delta** vs. the track's best lap, computed by track progress.
 - Best lap, ghost trace, and the six most recent attempts persist **per track** in `localStorage` (`coastal-hotlap-v2:<trackId>`; legacy original save still read as fallback).
-- **Leaderboards:** entering a driver name (remembered in `localStorage`, defaults to `Racer`) adds each finished lap to that track's sorted top-10 global leaderboard (stored in D1 via the Worker's `/api/leaderboards/*` API, cached locally under `coastal-hotlap-leaderboards-v1` as an offline fallback); each track has its own board, shown on the menu and results screens with times and shared across devices.
+- **Leaderboards:** entering a driver name (in the garage, track chooser or results prompt; remembered in `localStorage`, defaults to `Racer`) lets the results prompt show your placement and ask whether to add the finished lap to that track's sorted top-10 global leaderboard (stored in D1 via the Worker's `/api/leaderboards/*` API, cached locally under `coastal-hotlap-leaderboards-v1` as an offline fallback). Runs are only posted after confirmation; each track has its own board, shown on the track chooser and results screens with times and shared across devices.
 - **HUD:** current time, best time, live delta, rotating themed minimap, compact speedometer, track name, pause / reset / mute controls.
 - **Pause menu** (`Esc` / `P`): clean title + resume, restart, main menu. Times and physics freeze while paused.
 
 ## Controls & Audio
 
-- **Keyboard:** arrows or `WASD` (steer, gas, brake/reverse), `R` to reset onto the track, `Esc`/`P` to pause, `M` to mute.
+- **Keyboard:** arrows or `WASD` (steer, gas, brake/reverse), `Esc`/`P` to pause, `M` to mute, double-tap `R` quickly to restart the run completely (single `R` does nothing; the HUD reset button resets onto the track).
 - **Touch (Settings: Auto / On / Off, default Auto):** steer left/right on the left thumb, gas/brake/reverse on the right; multi-touch supported.
 - **Gamepad:** not included for the prototype.
 - **Procedural WebAudio:** higher-revving engine hum pitched to speed and throttle (mixed a touch under the music by default), layered asphalt tire squeal driven by slip speed/angle and road speed (two detuned wheel voices of noise-excited tread/pipe resonances around 0.8–1.3 kHz plus 2–3.5 kHz horn sheen, a quiet harmonic core, low-mid rubber grind, broadband abrasion hiss, chaotic amplitude/pitch flutter, and short contact-break chirps on slide/lockup onset), sand/off-road rumble, wind and ocean ambience, countdown beeps, finish chime, collision thud, and a **chill synth / lo-fi loop** — all synthesized, no audio files. Separate SFX and music volume sliders plus mute toggle.
@@ -55,8 +55,8 @@ A sunny, low-poly top-down drift time trial. One pale-mint retro wedge coupe, ei
 
 - **Vanilla JS + Vite + Three.js** with custom Scratch Drifting Sim 6-derived drift physics; procedural geometry, canvas text decals and audio, no external runtime assets.
 - **Fixed 120 Hz physics step** with an accumulator; deterministic Node simulations drive the unit tests and autopilot lap checks.
-- **In scope:** 1 car, 8 themed tracks with selectable track menu, 1 timed lap per run, per-track ghost, per-track global leaderboards with driver names, results, restart, keyboard + touch, theme-specific worlds (trees, hills, buildings, props, animations).
-- **Out of scope for now:** extra cars, opponents, boost pads, jumps, shortcuts, hazards, upgrades, multiplayer, gamepads, verified/anti-cheat leaderboards, track editor UI.
+- **In scope:** 4 garage cars with paint/accent/design customization and drag-orbit showroom, 8 themed tracks with selectable track menu, 1 timed lap per run, per-track ghost matching the selected car, per-track global leaderboards with driver names, opt-in results prompt and clickable ghost replays/races against other players' saved runs, results, restart, keyboard + touch, theme-specific worlds (trees, hills, buildings, props, animations).
+- **Out of scope for now:** opponents, boost pads, jumps, shortcuts, hazards, performance upgrades, multiplayer, gamepads, verified/anti-cheat leaderboards, track editor UI.
 
 ## Revision notes (post-playtest)
 

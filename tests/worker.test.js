@@ -38,16 +38,22 @@ class FakeD1 {
 
   run(sql, params) {
     if (sql.startsWith('INSERT INTO leaderboard_entries')) {
-      const [id, trackId, name, time, date] = params;
-      this.rows.set(id, { id, track_id: trackId, name, time, date });
+      const [id, trackId, name, time, date, ghost = null] = params;
+      this.rows.set(id, { id, track_id: trackId, name, time, date, ghost });
       return [];
     }
     if (sql.startsWith('INSERT OR IGNORE INTO leaderboard_entries')) {
-      const [id, trackId, name, time, date] = params;
-      if (!this.rows.has(id)) this.rows.set(id, { id, track_id: trackId, name, time, date });
+      const [id, trackId, name, time, date, ghost = null] = params;
+      if (!this.rows.has(id)) this.rows.set(id, { id, track_id: trackId, name, time, date, ghost });
       return [];
     }
-    if (sql.startsWith('SELECT id, name, time, date FROM leaderboard_entries')) {
+    if (sql.startsWith('UPDATE leaderboard_entries SET ghost = ?')) {
+      const [ghost, id, trackId] = params;
+      const row = this.rows.get(id);
+      if (row && row.track_id === trackId && !row.ghost) row.ghost = ghost;
+      return [];
+    }
+    if (sql.startsWith('SELECT id, name, time, date,') && sql.includes('has_ghost')) {
       const [trackId, limit] = params;
       return [...this.rows.values()]
         .filter((r) => r.track_id === trackId)
@@ -55,7 +61,12 @@ class FakeD1 {
           || String(a.date).localeCompare(String(b.date))
           || a.id.localeCompare(b.id))
         .slice(0, limit)
-        .map(({ id, name, time, date }) => ({ id, name, time, date }));
+        .map(({ id, name, time, date, ghost }) => ({ id, name, time, date, has_ghost: ghost ? 1 : 0 }));
+    }
+    if (sql.startsWith('SELECT ghost FROM leaderboard_entries WHERE id = ? AND track_id = ?')) {
+      const [entryId, trackId] = params;
+      const row = this.rows.get(entryId);
+      return row && row.track_id === trackId ? [{ ghost: row.ghost ?? null }] : [];
     }
     throw new Error(`Unexpected SQL: ${sql}`);
   }
@@ -133,6 +144,66 @@ test('worker returns rank and highlights entry, ignores invalid input', async ()
   assert.equal(res.status, 405);
   res = await call(db, '/api/nope');
   assert.equal(res.status, 404);
+});
+
+test('worker stores ghost traces, flags entries and serves them for replay', async () => {
+  const db = new FakeD1();
+  const ghost = [[0, -76, 96.2, 1.57, 0], [1.5, -70, 96.2, 1.57, 6], [3, -64, 96.3, 1.58, 12]];
+  let res = await call(db, '/api/leaderboards/original', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Ghost Racer', time: 45.5, ghost }),
+  });
+  let body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.entry.hasGhost, true);
+  assert.equal(body.entries[0].hasGhost, true);
+  const id = body.entry.id;
+
+  res = await call(db, `/api/leaderboards/original/${id}/ghost`);
+  assert.equal(res.status, 200);
+  const ghostBody = await res.json();
+  assert.equal(ghostBody.entryId, id);
+  assert.deepEqual(ghostBody.ghost[0], [0, -76, 96.2, 1.57, 0]);
+  assert.equal(ghostBody.ghost.length, 3);
+
+  // Entry without a ghost still works via the normal endpoint.
+  res = await call(db, '/api/leaderboards/original', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'No Ghost', time: 50 }),
+  });
+  body = await res.json();
+  assert.equal(body.entry.hasGhost, false);
+  res = await call(db, `/api/leaderboards/original/${body.entry.id}/ghost`);
+  assert.equal(res.status, 404);
+
+  // Invalid ghost payloads are ignored rather than breaking the submission.
+  res = await call(db, '/api/leaderboards/original', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Bad Ghost', time: 55, ghost: [['nope']] }),
+  });
+  body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.entry.hasGhost, false);
+
+  // Sync accepts a ghost and backfills an existing local id.
+  const syncGhost = [[0, 0, 0, 0, 0], [2, 5, 5, 0.5, 10]];
+  res = await call(db, '/api/leaderboards/pine/sync', {
+    method: 'POST',
+    body: JSON.stringify({
+      entries: [{ id: 'local-ghost', name: 'Offline', time: 47, date: '2026-01-01T00:00:00.000Z', ghost: syncGhost }],
+    }),
+  });
+  body = await res.json();
+  assert.equal(body.entries[0].id, 'local-ghost');
+  assert.equal(body.entries[0].hasGhost, true);
+  res = await call(db, '/api/leaderboards/pine/local-ghost/ghost');
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ghost.length, 2);
+
+  res = await call(db, '/api/leaderboards/original/not%20valid/ghost');
+  assert.equal(res.status, 404);
+  res = await call(db, `/api/leaderboards/original/${id}/ghost`, { method: 'POST' });
+  assert.equal(res.status, 405);
 });
 
 test('worker sync is idempotent and keeps client ids', async () => {

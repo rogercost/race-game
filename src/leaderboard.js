@@ -69,6 +69,30 @@ function validEntry(e) {
   return e && typeof e.name === 'string' && e.name.trim() && Number.isFinite(e.time) && e.time > 0;
 }
 
+/** A ghost trace is an array of [t, x, z, heading, progress] samples. */
+export function validGhost(g) {
+  if (!Array.isArray(g) || g.length < 2 || g.length > 6000) return false;
+  for (const s of g) {
+    if (!Array.isArray(s) || s.length < 5) return false;
+    for (let i = 0; i < 5; i++) {
+      if (!Number.isFinite(Number(s[i]))) return false;
+    }
+    if (Number(s[0]) < 0) return false;
+  }
+  return true;
+}
+
+function cleanGhost(g) {
+  if (!validGhost(g)) return null;
+  return g.map((s) => [
+    Math.round(Number(s[0]) * 1000) / 1000,
+    Math.round(Number(s[1]) * 100) / 100,
+    Math.round(Number(s[2]) * 100) / 100,
+    Math.round(Number(s[3]) * 1000) / 1000,
+    Math.round(Number(s[4]) * 100) / 100,
+  ]);
+}
+
 function sortEntries(entries) {
   return entries
     .slice()
@@ -76,13 +100,17 @@ function sortEntries(entries) {
 }
 
 function cleanEntry(e, { remote = false } = {}) {
-  return {
+  const ghost = cleanGhost(e.ghost);
+  const entry = {
     id: typeof e.id === 'string' && e.id ? e.id : `${e.name}-${e.time}`,
     name: sanitizeName(e.name),
     time: Math.round(e.time * 1000) / 1000,
     date: typeof e.date === 'string' ? e.date : null,
     synced: remote || e.synced === true,
+    hasGhost: !!ghost || e.hasGhost === true,
   };
+  if (ghost) entry.ghost = ghost;
+  return entry;
 }
 
 function normalizeEntries(list, { remote = false } = {}) {
@@ -126,8 +154,29 @@ export function loadLeaderboard(trackId) {
 export function cacheLeaderboard(trackId, entries) {
   if (typeof trackId !== 'string' || !trackId || !Array.isArray(entries)) return;
   const all = readAll();
-  all[trackId] = normalizeEntries(entries, { remote: true });
+  // Keep any ghost traces we already have locally for the same entry ids.
+  const prev = new Map((all[trackId] || []).filter((e) => e.ghost).map((e) => [e.id, e.ghost]));
+  all[trackId] = normalizeEntries(entries, { remote: true }).map((e) => {
+    if (e.ghost) return e;
+    const g = prev.get(e.id);
+    return g ? { ...e, ghost: g, hasGhost: true } : e;
+  });
   writeAll(all);
+}
+
+/** Attach a fetched ghost trace to a cached entry so replays work offline too. */
+export function cacheEntryGhost(trackId, entryId, ghost) {
+  const clean = cleanGhost(ghost);
+  if (!clean || typeof trackId !== 'string' || typeof entryId !== 'string') return false;
+  const all = readAll();
+  const list = all[trackId];
+  if (!Array.isArray(list)) return false;
+  const entry = list.find((e) => e.id === entryId);
+  if (!entry) return false;
+  entry.ghost = clean;
+  entry.hasGhost = true;
+  writeAll(all);
+  return true;
 }
 
 /**
@@ -135,15 +184,18 @@ export function cacheLeaderboard(trackId, entries) {
  * 10), the 1-based rank of this run (or null when it missed the top 10) and
  * the entry. The entry stays marked unsynced until uploaded to the global API.
  */
-export function addLeaderboardEntry(trackId, { name, time, date = null }) {
+export function addLeaderboardEntry(trackId, { name, time, date = null, ghost = null }) {
   const t = Number(time);
+  const clean = cleanGhost(ghost);
   const entry = {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     name: sanitizeName(name),
     time: Math.round(t * 1000) / 1000,
     date: date || new Date().toISOString(),
     synced: false,
+    hasGhost: !!clean,
   };
+  if (clean) entry.ghost = clean;
   if (!Number.isFinite(entry.time) || entry.time <= 0) {
     return { entries: loadLeaderboard(trackId), rank: null, entry: null };
   }
@@ -213,12 +265,15 @@ export async function fetchGlobalLeaderboard(trackId, options = {}) {
   return normalizeEntries(data.entries, { remote: true });
 }
 
-/** Upload one finished lap to the global leaderboard. */
-export async function submitGlobalLeaderboardEntry(trackId, { name, time }, options = {}) {
+/** Upload one finished lap to the global leaderboard (optionally with its ghost). */
+export async function submitGlobalLeaderboardEntry(trackId, { name, time, ghost = null }, options = {}) {
+  const body = { name: sanitizeName(name), time: Number(time) };
+  const clean = cleanGhost(ghost);
+  if (clean) body.ghost = clean;
   const data = await requestJson(`${API_BASE}/${encodeURIComponent(trackId)}`, {
     ...options,
     method: 'POST',
-    body: JSON.stringify({ name: sanitizeName(name), time: Number(time) }),
+    body: JSON.stringify(body),
   });
   if (!data || !Array.isArray(data.entries)) throw new Error('Invalid leaderboard response');
   const rank = Number.isInteger(data.rank) && data.rank > 0 && data.rank <= MAX_ENTRIES
@@ -231,17 +286,33 @@ export async function submitGlobalLeaderboardEntry(trackId, { name, time }, opti
   };
 }
 
+/** Fetch one leaderboard entry's saved ghost trace (used to watch / race ghosts). */
+export async function fetchEntryGhost(trackId, entryId, options = {}) {
+  const data = await requestJson(
+    `${API_BASE}/${encodeURIComponent(trackId)}/${encodeURIComponent(entryId)}/ghost`,
+    { ...options, method: 'GET' },
+  );
+  const ghost = cleanGhost(data?.ghost);
+  if (!ghost) throw new Error('Invalid ghost response');
+  return ghost;
+}
+
 /** Upload local-only entries (legacy or made while offline) without duplicating them. */
 export async function syncGlobalLeaderboard(trackId, entries, options = {}) {
   const payload = (Array.isArray(entries) ? entries : [])
     .filter(validEntry)
     .slice(0, MAX_ENTRIES)
-    .map((e) => ({
-      id: e.id,
-      name: sanitizeName(e.name),
-      time: Math.round(Number(e.time) * 1000) / 1000,
-      date: e.date,
-    }));
+    .map((e) => {
+      const out = {
+        id: e.id,
+        name: sanitizeName(e.name),
+        time: Math.round(Number(e.time) * 1000) / 1000,
+        date: e.date,
+      };
+      const g = cleanGhost(e.ghost);
+      if (g) out.ghost = g;
+      return out;
+    });
   const data = await requestJson(`${API_BASE}/${encodeURIComponent(trackId)}/sync`, {
     ...options,
     method: 'POST',
