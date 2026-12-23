@@ -66,16 +66,20 @@ hills, buildings, props and (on most tracks) subtle animations.
 - **Options** on the home screen opens a page with **Made by Steven**, a **Settings** button (SFX/music
   volume sliders and Touch controls Auto/On/Off, defaulting to device auto-detection) and the full
   keyboard **keybinds** list. The Settings page's back button returns to Options.
-- **Play** opens the track chooser: the 8-track list sits on the right while the large live preview of
-  the selected circuit pans slowly on the left.
+- **Play** opens the track chooser: the track list sits on the right while the large live preview of
+  the selected circuit pans slowly farther back on the left. The preview stays centered on the home
+  screen, then slides left as the chooser opens so more of the circuit stays visible beside the panel;
+  a small top-left minimap previews the selected circuit's actual layout and updates with each pick.
 - **Enter a driver name** in the garage, the track chooser or at the results prompt (optional, defaults
   to `Racer`) — your name is remembered and synced across all three fields.
 - Each track has its own **global top-10 leaderboard** (fastest first, shared across devices through the
   Worker's D1-backed API and cached in `localStorage` as an offline fallback). The track chooser shows the
   selected track's best time and leaderboard.
-- Press **Start Race**. The camera opens on a very wide, zoomed-out establishing shot held briefly
-  above the circuit, then zooms down into the chase position before the 3 · 2 · 1 · GO countdown
-  finishes, then the single-lap timer starts.
+- Press **Start Race**. The camera starts from the rotating preview view you were just watching and
+  zooms down into the chase position before the 3 · 2 · 1 · GO countdown finishes, then the single-lap
+  timer starts. Restarting a run (double-tap `R`, pause menu **Restart Run**, or **Race Again**) opens
+  on a full-map establishing shot of the entire circuit held briefly before zooming down into the chase
+  position.
 - Cross the line to see your time, comparison with your previous best on that track, top speed, your
   **placement**, and a prompt asking for your name and whether to add the run to the leaderboard. Nothing
   is posted unless you confirm; the results screen then shows the updated board with your run highlighted

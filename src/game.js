@@ -5,7 +5,7 @@ import { ROAD_Y, buildTrackMeshes } from './trackMesh.js';
 import { createWorld, disposeObject } from './world.js';
 import { TRACKS, TRACK_BY_ID, DEFAULT_TRACK_ID, TRACK_TABS, getTrackDef, getTrackCollection } from './tracks/index.js';
 import { ChaseCamera } from './camera.js';
-import { Hud } from './hud.js';
+import { Hud, Minimap } from './hud.js';
 import { loadSave, commitRun, LapRecorder, GhostPlayer, compressGhostSamples } from './ghost.js';
 import {
   loadPlayerName,
@@ -89,6 +89,7 @@ export class Game {
     this._ghostReturn = null;
     this.playerName = loadPlayerName();
     this._sunWide = null;
+    this._introFog = null;
     this.trackMesh = null;
     this.world = null;
     this.physics = null;
@@ -152,6 +153,7 @@ export class Game {
   // -------------------------------------------------------------------------
 
   _loadTrack(id) {
+    this._restoreIntroFog();
     const def = getTrackDef(id);
     if (this.trackMesh) {
       disposeObject(this.trackMesh);
@@ -170,6 +172,8 @@ export class Game {
     this.trackMesh = trackMesh;
     this.currentDef = def;
     this.trackId = def.id;
+    const minimapCanvas = $('track-minimap');
+    this.menuMinimap = minimapCanvas ? new Minimap(minimapCanvas, track, world.coast, def.palette || null) : null;
     this.physics = new CarPhysics(track);
     this.car = this.physics.car;
     this.physics.resetToStart();
@@ -891,6 +895,7 @@ export class Game {
   _refreshMenu() {
     const def = this.currentDef;
     if (!def) return;
+    if (this.menuMinimap) this.menuMinimap.drawPreview();
 
     // Track picker tiles: selection + per-track best.
     if (this._trackTiles) {
@@ -1403,6 +1408,7 @@ export class Game {
       $(id).classList.toggle('is-hidden', id !== `screen-${name}`);
     }
     this.activeScreen = name || null;
+    if (this.cameraCtrl) this.cameraCtrl.setMenuShift(name === 'tracks' ? 1 : 0);
     document.body.classList.toggle('has-overlay', !!name);
     this._pendingFocus = name && PRIMARY_BUTTONS[name] ? name : null;
     if (name === 'tracks' && this._trackTabs && this.currentDef) {
@@ -1447,6 +1453,7 @@ export class Game {
   }
 
   startRun() {
+    const fromSelection = this.state === 'menu' && this.activeScreen === 'tracks';
     this.audio.init();
     this._blurActive();
     ++this._resultsBoardReq;
@@ -1468,7 +1475,12 @@ export class Game {
     this.ghostRoadster.root.visible = false;
     this.effects.reset();
     this.camera.trauma = 0;
-    this.camera.startIntro(this.car);
+    if (fromSelection) {
+      this.camera.startMenuIntro(this.car);
+    } else {
+      this.camera.startMapIntro(this.car);
+      this._widenIntroFog(this.camera.intro?.distance || 0);
+    }
     this.recorder = new LapRecorder(this.car);
     if (ghostSource) {
       this.ghostPlayer = new GhostPlayer(ghostSource.samples);
@@ -1533,7 +1545,41 @@ export class Game {
     this.startRun();
   }
 
+  _widenIntroFog(distance) {
+    const fog = this.scene.fog;
+    if (!fog || this._introFog) return;
+    const wideNear = Math.max(fog.near, distance * 1.75);
+    const wideFar = Math.max(fog.far, distance * 3.5);
+    this._introFog = { fog, near: fog.near, far: fog.far, wideNear, wideFar };
+    fog.near = wideNear;
+    fog.far = wideFar;
+  }
+
+  _updateIntroFog() {
+    const saved = this._introFog;
+    if (!saved) return;
+    const intro = this.camera.intro;
+    if (!intro) {
+      this._restoreIntroFog();
+      return;
+    }
+    const hold = intro.hold ?? 0;
+    const u = clamp((intro.t - hold) / Math.max(0.05, intro.duration - hold), 0, 1);
+    const eased = u * u * (3 - 2 * u);
+    saved.fog.near = saved.wideNear + (saved.near - saved.wideNear) * eased;
+    saved.fog.far = saved.wideFar + (saved.far - saved.wideFar) * eased;
+  }
+
+  _restoreIntroFog() {
+    const saved = this._introFog;
+    if (!saved) return;
+    saved.fog.near = saved.near;
+    saved.fog.far = saved.far;
+    this._introFog = null;
+  }
+
   toMenu() {
+    this._restoreIntroFog();
     this._blurActive();
     this.input.clear();
     this.state = 'menu';
@@ -1666,6 +1712,7 @@ export class Game {
 
     this.syncCarVisual(dt);
     this.camera.updateIntro(dt, this.car);
+    this._updateIntroFog();
     this.effects.update(dt, null);
     if (this.ghostPlayer) {
       this.ghostPos = this.ghostPlayer.sampleAt(0);

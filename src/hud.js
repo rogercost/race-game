@@ -38,7 +38,7 @@ const DEFAULT_MINIMAP = {
 };
 
 /** Rotating minimap: whole circuit stays in view, the map turns so the camera's forward is up. */
-class Minimap {
+export class Minimap {
   constructor(canvas, track, coast, palette = null) {
     this.canvas = canvas;
     this.track = track;
@@ -66,7 +66,13 @@ class Minimap {
     return [this.size / 2 + mx, this.size / 2 + my];
   }
 
-  draw({ car, ghostPos, camYaw }) {
+  /** Static north-up preview of the full circuit layout for the track chooser. */
+  drawPreview() {
+    const s0 = this.track.samples[0];
+    this.draw({ car: { x: s0.x, z: s0.z, heading: s0.heading }, camYaw: 0 });
+  }
+
+  draw({ car = null, ghostPos = null, camYaw = 0 } = {}) {
     const ctx = this.canvas.getContext('2d');
     const S = this.size;
     const half = S / 2;
@@ -147,23 +153,25 @@ class Minimap {
     }
 
     // Car arrow
-    const [carX, carY] = this._mapPoint(car.x - this.cx, car.z - this.cz, cosY, sinY);
-    ctx.save();
-    ctx.translate(carX, carY);
-    ctx.rotate(camYaw - car.heading);
-    ctx.beginPath();
-    ctx.moveTo(0, -6.6);
-    ctx.lineTo(4.7, 5.4);
-    ctx.lineTo(0, 2.9);
-    ctx.lineTo(-4.7, 5.4);
-    ctx.closePath();
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.lineWidth = 1.9;
-    ctx.strokeStyle = '#223247';
-    ctx.lineJoin = 'miter';
-    ctx.stroke();
-    ctx.restore();
+    if (car) {
+      const [carX, carY] = this._mapPoint(car.x - this.cx, car.z - this.cz, cosY, sinY);
+      ctx.save();
+      ctx.translate(carX, carY);
+      ctx.rotate(camYaw - car.heading);
+      ctx.beginPath();
+      ctx.moveTo(0, -6.6);
+      ctx.lineTo(4.7, 5.4);
+      ctx.lineTo(0, 2.9);
+      ctx.lineTo(-4.7, 5.4);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.9;
+      ctx.strokeStyle = '#223247';
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.restore();
 

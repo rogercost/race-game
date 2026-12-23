@@ -15,6 +15,8 @@ export class ChaseCamera {
     this.trauma = 0;
     this.menuTime = 0;
     this.menuAngle = 2.38;
+    this.menuShift = 0;
+    this.menuShiftTarget = 0;
     this.intro = null;
     // Pulled back and tilted further ahead than the original prototype so
     // upcoming corners and braking zones stay in view.
@@ -39,8 +41,13 @@ export class ChaseCamera {
     const cfg = def?.camera || {};
     this.menuFocus = cfg.menuFocus || { x: b.centerX, z: b.centerZ };
     this.menuFocusNarrow = cfg.menuFocusNarrow || this.menuFocus;
-    this.menuRadius = cfg.menuRadius ?? clamp(span * 0.95, 120, 270);
-    this.menuHeight = cfg.menuHeight ?? this.menuRadius * 0.72;
+    // Pull the track preview camera farther back so more of the circuit and
+    // surrounding scenery stays in view beside the chooser panel.
+    const previewPull = 1.35;
+    const baseRadius = cfg.menuRadius ?? clamp(span * 0.95, 120, 270);
+    const baseHeight = cfg.menuHeight ?? baseRadius * 0.72;
+    this.menuRadius = baseRadius * previewPull;
+    this.menuHeight = baseHeight * previewPull;
     this.menuTime = 0;
     this.intro = null;
   }
@@ -53,29 +60,99 @@ export class ChaseCamera {
   }
 
   /**
-   * Begin a cinematic descent: start high above the scene and ease down into
-   * the regular chase pose above the car before the countdown ends.
+   * Begin a zoom-in directly from the track chooser's rotating preview view,
+   * so the first race flows seamlessly from the model on screen into the
+   * regular chase pose above the car before the countdown ends.
    */
-  startIntro(car, duration = 2.45) {
+  startMenuIntro(car, duration = 2.45) {
+    // Recompute the current menu pose so the transition starts from exactly
+    // what the player is looking at.
+    this.updateMenu(0);
+    const cam = this.camera;
+    const focus = this.menuLook || { x: this.menuFocus.x, y: 0, z: this.menuFocus.z };
     this.yaw = car.heading;
     this.trauma = 0;
-    const dx = Math.sin(this.yaw);
-    const dz = Math.cos(this.yaw);
-    // Slight sideways offset keeps the opening wide shot from feeling flat.
-    const ox = Math.sin(this.yaw + 0.38);
-    const oz = Math.cos(this.yaw + 0.38);
-    const gy = car.y ?? 0;
     this.intro = {
       t: 0,
-      // Hold a very wide establishing shot briefly, then zoom down into the
-      // racing chase camera before the countdown reaches GO.
-      hold: 0.55,
+      hold: 0.2,
       duration: Math.max(0.2, duration),
-      fromPos: { x: car.x - ox * 66, y: gy + 252, z: car.z - oz * 66 },
-      fromLook: { x: car.x + dx * 4, y: gy, z: car.z + dz * 4 },
-      fromFov: 30,
+      fromPos: { x: cam.position.x, y: cam.position.y, z: cam.position.z },
+      fromLook: { x: focus.x, y: focus.y ?? 0, z: focus.z },
+      fromFov: cam.fov,
     };
     this._applyIntroPose(car, 0);
+  }
+
+  /**
+   * Begin a restarted run with an establishing shot framing the entire map
+   * (all track bounds plus a margin), then ease down into the chase pose.
+   */
+  startMapIntro(car, duration = 2.45) {
+    this.yaw = car.heading;
+    this.trauma = 0;
+    const pose = this._wholeMapPose();
+    this.intro = {
+      t: 0,
+      // Hold the full-map overview briefly, then zoom down into the chase cam.
+      hold: 0.55,
+      duration: Math.max(0.2, duration),
+      fromPos: pose.pos,
+      fromLook: pose.look,
+      fromFov: pose.fov,
+      distance: pose.distance,
+    };
+    this._applyIntroPose(car, 0);
+  }
+
+  /** Camera pose that fits the entire circuit bounds inside the viewport. */
+  _wholeMapPose() {
+    const b = this.track.bounds;
+    const pad = 22;
+    const spanX = (b.maxX - b.minX) + pad * 2;
+    const spanZ = (b.maxZ - b.minZ) + pad * 2;
+    const aspect = this.camera.aspect || 1.7;
+    const fov = aspect < 0.85 ? 55 : 38;
+    const tanV = Math.tan((fov * Math.PI) / 360);
+    const tanH = tanV * aspect;
+    // Tilted top-down view so scenery still reads with some depth.
+    const elev = (68 * Math.PI) / 180;
+    const c = Math.cos(elev);
+    const s = Math.sin(elev);
+    const longX = spanX >= spanZ;
+    // Map the circuit's longer dimension onto the screen's longer dimension.
+    const offsetX = (aspect < 1) === longX;
+    const dir = offsetX ? { x: c, y: s, z: 0 } : { x: 0, y: s, z: c };
+    // Camera basis for a look-at camera with world up.
+    const fwd = { x: -dir.x, y: -dir.y, z: -dir.z };
+    let rx = -fwd.z, ry = 0, rz = fwd.x; // cross(fwd, up=(0,1,0))
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; ry /= rl; rz /= rl;
+    const ux = ry * fwd.z - rz * fwd.y;
+    const uy = rz * fwd.x - rx * fwd.z;
+    const uz = rx * fwd.y - ry * fwd.x;
+    const margin = 0.86;
+    const halfX = spanX / 2;
+    const halfZ = spanZ / 2;
+    let dist = 0;
+    for (const px of [-halfX, 0, halfX]) {
+      for (const pz of [-halfZ, 0, halfZ]) {
+        const pd = px * dir.x + pz * dir.z;
+        const pr = Math.abs(px * rx + pz * rz);
+        const pu = Math.abs(px * ux + pz * uz);
+        dist = Math.max(dist, pd + pr / (margin * tanH), pd + pu / (margin * tanV));
+      }
+    }
+    const centerY = 0;
+    return {
+      pos: {
+        x: b.centerX + dir.x * dist,
+        y: centerY + dir.y * dist,
+        z: b.centerZ + dir.z * dist,
+      },
+      look: { x: b.centerX, y: centerY, z: b.centerZ },
+      fov,
+      distance: dist,
+    };
   }
 
   addShake(amount) {
@@ -240,9 +317,19 @@ export class ChaseCamera {
     }
   }
 
+  /** Slide the menu preview left (1) for the track chooser, or back to center (0) for home. */
+  setMenuShift(target) {
+    this.menuShiftTarget = clamp(target, 0, 1);
+  }
+
   updateMenu(dt) {
     const cam = this.camera;
     this.menuTime += dt;
+    if (dt > 0) {
+      const target = this.menuShiftTarget ?? 0;
+      this.menuShift += (target - this.menuShift) * (1 - Math.exp(-6 * dt));
+      if (Math.abs(target - this.menuShift) < 0.001) this.menuShift = target;
+    }
     const aspect = cam.aspect || 1.7;
     const narrow = aspect < 1.05;
     const focus = narrow ? this.menuFocusNarrow : this.menuFocus;
@@ -252,9 +339,17 @@ export class ChaseCamera {
     const a = this.menuAngle + Math.sin(this.menuTime * 0.05) * 0.2 + this.menuTime * 0.012;
     const radius = this.menuRadius * pull;
     const height = this.menuHeight * pull;
+    // On wide screens the chooser panel covers the right side, so aim slightly
+    // right of the focus point to shift the preview model left into the open area.
+    const dist = Math.hypot(radius, height);
+    const tanH = Math.tan((38 * Math.PI) / 360) * aspect;
+    const shift = narrow ? 0 : 0.12 * this.menuShift * dist * tanH;
+    const lookX = tx + Math.cos(a) * shift;
+    const lookZ = tz - Math.sin(a) * shift;
+    this.menuLook = { x: lookX, y: 0, z: lookZ };
     cam.up.set(0, 1, 0);
     cam.position.set(tx + Math.sin(a) * radius, height, tz + Math.cos(a) * radius);
-    cam.lookAt(tx, 0, tz);
+    cam.lookAt(lookX, 0, lookZ);
     if (Math.abs(cam.fov - 38) > 0.01) {
       cam.fov = 38;
       cam.updateProjectionMatrix();
