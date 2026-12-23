@@ -1,9 +1,9 @@
 # PolyDrift
 
 A sunny, low-poly top-down time trial built with **Three.js** and **Vite**, with handling ported from Scratch **Drifting Sim 6**.
-Four customizable low-poly garage cars, **eight handcrafted themed circuits**, per-track ghosts and global leaderboards, one perfect lap.
+Four customizable low-poly garage cars, **eighteen handcrafted themed circuits** across two map-pack tabs (**Original Maps** and **Drop 1**), per-track ghosts and global leaderboards, one perfect lap.
 
-![Tracks: 8 themed circuits](https://img.shields.io/badge/tracks-8%20themed%20circuits-1e8fa8) ![Physics: Drifting Sim 6 scratch port](https://img.shields.io/badge/physics-Drifting%20Sim%206%20scratch%20port-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
+![Tracks: 18 themed circuits](https://img.shields.io/badge/tracks-18%20themed%20circuits-1e8fa8) ![Physics: Drifting Sim 6 scratch port](https://img.shields.io/badge/physics-Drifting%20Sim%206%20scratch%20port-e85c48) ![Assets: 100% procedural](https://img.shields.io/badge/assets-100%25%20procedural-f4bb4c)
 
 [**Play PolyDrift online.**](https://polydrift.stevensapps.workers.dev)
 
@@ -18,7 +18,7 @@ npm run dev:worker # build + serve the Worker + local D1 leaderboard API (http:/
 npx wrangler d1 migrations apply polydrift-leaderboards --local  # one-time: apply D1 migrations locally
 npm run deploy     # build + deploy the Worker to Cloudflare
 npm test           # headless physics / track / ghost / leaderboard / formatting tests (node --test)
-node tools/check-tracks.mjs        # geometry + world-build audit for all 8 tracks
+node tools/check-tracks.mjs        # geometry + world-build audit for all 18 tracks
 node tools/check-tracks.mjs --sim  # also drive an autopilot lap on every track
 ```
 
@@ -26,8 +26,10 @@ Requires Node 20.19+ (or 22.12+); developed on Node 24. The game needs a browser
 
 ## Tracks
 
-Pick a circuit from the start-screen track picker — the 3D scene preview updates immediately and each
-track remembers its own best lap, ghost and leaderboard.
+Pick a circuit from the start-screen track picker, which groups circuits under two tabs —
+**Original Maps** (the first eight circuits below) and **Drop 1** (the ten new maps, with
+"more maps coming soon!" underneath). The 3D scene preview updates immediately and each track
+remembers its own best lap, ghost and leaderboard.
 
 | Track | Theme | Length | Character |
 | --- | --- | --- | --- |
@@ -39,6 +41,16 @@ track remembers its own best lap, ghost and leaderboard.
 | **Metro Grand Prix** | City · Downtown | 1,040 m | Boulevard straight, 90° corners and chicanes through a skyline of towers, plaza, arena and clock tower |
 | **Barnyard Bend** | Farms · Countryside | 915 m | Farmyard chicane looping past red barn, silo, windmill, crop fields, orchard and duck pond |
 | **Runway Rush** | Airport · Airfield | 926 m | Long runway straight, fast sweepers and apron chicane with terminal, tower, hangars and planes |
+| **Sakura Ridge** | Drop 1 · Mountain | 1,151 m | Cherry-blossom ridge road with overhanging steel supports, steel barriers, red torii gates and a pagoda |
+| **Whistle Stop** | Drop 1 · Rail Country | 1,000 m | Country rail loop beside a train line; cross a wooden bridge over a creek, then pass under a timber trestle |
+| **Neon Fork** | Drop 1 · Cyberpunk | 943 m | Futuristic neon city with two equal-length diverging fork arches around a central holo-tower |
+| **Paris Grand Prix** | Drop 1 · Grand Prix | 1,031 m | Grand prix past the Eiffel Tower, Arc de Triomphe, Louvre pyramid and huge crowds |
+| **Pumpkin Hollow** | Drop 1 · Autumn Forest | 1,100 m | Orange fall forest with pumpkins, drifting leaves, cozy cabins and a winding pumpkin patch circuit |
+| **Boardwalk Beach** | Drop 1 · Seaside | 1,313 m | Sunny beach circuit with a long wooden boardwalk straight, pier, palms, umbrellas and surf |
+| **Lunar Crater Run** | Drop 1 · Space | 1,203 m | Moon base circuit driving straight through giant crater rings past a lander and rover |
+| **Rainy Village** | Drop 1 · Rainy Village | 998 m | Wet cobbled lanes through a little village with rain, puddles, lamps and a clock-tower church |
+| **Sun Temple** | Drop 1 · Aztec Jungle | 1,178 m | Lush grassy circuit around a giant Aztec stepped pyramid, ball court and jungle cenote |
+| **Merry Christmas!** | Drop 1 · Winter Holiday | 1,180 m | Snowy holiday circuit with candy canes, Christmas trees, gifts, snowmen and Santa's flying sleigh |
 
 Every world is rendered from procedural low-poly geometry with its own palette, terrain, trees,
 hills, buildings, props and (on most tracks) subtle animations.
@@ -61,8 +73,9 @@ hills, buildings, props and (on most tracks) subtle animations.
 - Each track has its own **global top-10 leaderboard** (fastest first, shared across devices through the
   Worker's D1-backed API and cached in `localStorage` as an offline fallback). The track chooser shows the
   selected track's best time and leaderboard.
-- Press **Start Race**. The camera starts high above the scene and descends into the chase position
-  before the 3 · 2 · 1 · GO countdown finishes, then the single-lap timer starts.
+- Press **Start Race**. The camera opens on a very wide, zoomed-out establishing shot held briefly
+  above the circuit, then zooms down into the chase position before the 3 · 2 · 1 · GO countdown
+  finishes, then the single-lap timer starts.
 - Cross the line to see your time, comparison with your previous best on that track, top speed, your
   **placement**, and a prompt asking for your name and whether to add the run to the leaderboard. Nothing
   is posted unless you confirm; the results screen then shows the updated board with your run highlighted
@@ -209,6 +222,17 @@ src/
     city.js           Metro Grand Prix — city circuit, palette and scenery
     farms.js          Barnyard Bend — farm circuit, palette and scenery
     airport.js        Runway Rush — airport circuit, palette and scenery
+    drop1Kit.js       Shared Drop 1 low-poly builder / scatter / tree helpers
+    sakura.js         Sakura Ridge — cherry blossoms, torii gates, pagoda, steel ridge barriers
+    railway.js        Whistle Stop — wooden bridge over creek, overhead trestle, trains
+    cyberpunk.js      Neon Fork — cyberpunk city with an equal-length two-route fork
+    paris.js          Paris Grand Prix — Eiffel Tower, Paris landmarks, grandstands and crowds
+    autumn.js         Pumpkin Hollow — winding autumn forest, pumpkins, leaves, cabins
+    beach.js          Boardwalk Beach — boardwalk straight, pier, palms, ocean and surf
+    moon.js           Lunar Crater Run — moon craters, lander, rover and regolith
+    rainy.js          Rainy Village — rain, puddles, cottages and church clock tower
+    aztec.js          Sun Temple — Aztec stepped pyramid, ball court and jungle
+    christmas.js      Merry Christmas! — snow, candy canes, trees, gifts, Santa's sleigh
   leaderboard.js      Global leaderboard client (Worker API + offline cache), local fallback, driver-name persistence, sanitizing
   garage.js           Garage catalog (4 cars, designs, swatches), look normalization/persistence, placement helper
   carKit.js           Shared procedural car helpers: paint/accent materials, lofts, windows, arches, wheels, merging, ghost/dispose

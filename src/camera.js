@@ -56,20 +56,24 @@ export class ChaseCamera {
    * Begin a cinematic descent: start high above the scene and ease down into
    * the regular chase pose above the car before the countdown ends.
    */
-  startIntro(car, duration = 2.25) {
+  startIntro(car, duration = 2.45) {
     this.yaw = car.heading;
     this.trauma = 0;
     const dx = Math.sin(this.yaw);
     const dz = Math.cos(this.yaw);
     // Slight sideways offset keeps the opening wide shot from feeling flat.
-    const ox = Math.sin(this.yaw + 0.32);
-    const oz = Math.cos(this.yaw + 0.32);
+    const ox = Math.sin(this.yaw + 0.38);
+    const oz = Math.cos(this.yaw + 0.38);
+    const gy = car.y ?? 0;
     this.intro = {
       t: 0,
+      // Hold a very wide establishing shot briefly, then zoom down into the
+      // racing chase camera before the countdown reaches GO.
+      hold: 0.55,
       duration: Math.max(0.2, duration),
-      fromPos: { x: car.x - ox * 34, y: 172, z: car.z - oz * 34 },
-      fromLook: { x: car.x + dx * 8, y: 0, z: car.z + dz * 8 },
-      fromFov: 34,
+      fromPos: { x: car.x - ox * 66, y: gy + 252, z: car.z - oz * 66 },
+      fromLook: { x: car.x + dx * 4, y: gy, z: car.z + dz * 4 },
+      fromFov: 30,
     };
     this._applyIntroPose(car, 0);
   }
@@ -80,16 +84,17 @@ export class ChaseCamera {
 
   _followPose(car) {
     const f = this.follow;
+    const gy = car.y ?? 0;
     const speed = car.speed;
     const speedN = clamp(speed / CAR.maxSpeed, 0, 1);
-    const height = f.heightBase + f.heightSpeed * speedN;
+    const height = gy + f.heightBase + f.heightSpeed * speedN;
     const back = f.backBase + f.backSpeed * speedN;
     const ahead = f.aheadBase + f.aheadSpeed * speedN;
     const fov = f.fovBase + f.fovSpeed * speedN;
     const dx = Math.sin(this.yaw), dz = Math.cos(this.yaw);
     return {
       pos: { x: car.x - dx * back, y: height, z: car.z - dz * back },
-      look: { x: car.x + dx * ahead, y: 0.6, z: car.z + dz * ahead },
+      look: { x: car.x + dx * ahead, y: gy + 0.6, z: car.z + dz * ahead },
       fov,
     };
   }
@@ -124,8 +129,9 @@ export class ChaseCamera {
     }
     const i = this.intro;
     i.t += dt;
-    const u = clamp(i.t / i.duration, 0, 1);
-    // Smoothstep descent: gentle lift-off and a soft landing into the chase cam.
+    const hold = i.hold ?? 0;
+    const u = clamp((i.t - hold) / Math.max(0.05, i.duration - hold), 0, 1);
+    // Smoothstep zoom: hold wide, then ease into the chase pose.
     const e = u * u * (3 - 2 * u);
     this._applyIntroPose(car, e);
     if (u >= 1) {
@@ -160,10 +166,11 @@ export class ChaseCamera {
     const sy = (Math.random() - 0.5) * shake * 0.5;
 
     const dx = Math.sin(this.yaw), dz = Math.cos(this.yaw);
+    const gy = car.y ?? 0;
     const cam = this.camera;
     cam.up.set(0, 1, 0);
-    cam.position.set(car.x - dx * back + sx, height + sy, car.z - dz * back + sz);
-    cam.lookAt(car.x + dx * ahead, 0.6, car.z + dz * ahead);
+    cam.position.set(car.x - dx * back + sx, gy + height + sy, car.z - dz * back + sz);
+    cam.lookAt(car.x + dx * ahead, gy + 0.6, car.z + dz * ahead);
     if (Math.abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -203,7 +210,7 @@ export class ChaseCamera {
     const radius = narrow ? 15.4 : 9.4 + (1 - wide) * 1.4;
     const cosEl = Math.cos(el);
     const sinEl = Math.sin(el);
-    const centerY = ROAD_Y + 0.6;
+    const centerY = (car.y ?? 0) + ROAD_Y + 0.6;
     const cx = car.x;
     const cz = car.z;
     cam.up.set(0, 1, 0);

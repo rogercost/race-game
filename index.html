@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#8fd3ec" />
-    <meta name="description" content="PolyDrift — a sunny, low-poly top-down time trial. One low-poly retro wedge coupe, eight themed circuits, per-track ghosts and leaderboards." />
+    <meta name="description" content="PolyDrift — a sunny, low-poly top-down time trial. Customizable garage cars, 18 themed circuits across two map packs, per-track ghosts and leaderboards." />
     <title>PolyDrift</title>
     <link rel="preload" href="/fonts/bungee-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/chakra-petch-700.woff2" as="font" type="font/woff2" crossorigin />
@@ -154,7 +154,12 @@
                 <h2 class="wizard-title">Choose Track</h2>
               </div>
 
+              <div id="track-tabs" class="track-tabs" role="tablist" aria-label="Map packs">
+                <button class="track-tab is-selected" type="button" role="tab" data-track-tab="original" aria-selected="true">Original Maps</button>
+                <button class="track-tab" type="button" role="tab" data-track-tab="drop1" aria-selected="false">Drop 1</button>
+              </div>
               <div id="track-grid" class="track-grid" role="group" aria-label="Choose a track"></div>
+              <p id="track-more" class="track-more">more maps coming soon!</p>
 
               <div class="menu-social">
                 <div class="name-panel">

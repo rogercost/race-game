@@ -12,7 +12,7 @@ const laneWidth = 2 * WALL_OFFSET + 2 * WALL_THICKNESS;
 let failed = false;
 
 for (const def of TRACKS) {
-  const a = analyzeTrack(def.controlPoints);
+  const a = analyzeTrack(def.controlPoints, 1.0, def.elevation || null);
   const minClearNeed = laneWidth + 3;
   const problems = [];
   if (!(a.length >= 800 && a.length <= 1600)) problems.push(`length ${a.length.toFixed(1)}`);

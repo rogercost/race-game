@@ -1,8 +1,9 @@
+import * as THREE from 'three';
 import { clamp, wrapAngle, Track } from './track.js';
 import { CarPhysics, TIMESTEP, CAR } from './physics.js';
 import { ROAD_Y, buildTrackMeshes } from './trackMesh.js';
 import { createWorld, disposeObject } from './world.js';
-import { TRACKS, TRACK_BY_ID, DEFAULT_TRACK_ID, getTrackDef } from './tracks/index.js';
+import { TRACKS, TRACK_BY_ID, DEFAULT_TRACK_ID, TRACK_TABS, getTrackDef, getTrackCollection } from './tracks/index.js';
 import { ChaseCamera } from './camera.js';
 import { Hud } from './hud.js';
 import { loadSave, commitRun, LapRecorder, GhostPlayer, compressGhostSamples } from './ghost.js';
@@ -32,6 +33,7 @@ import {
   placementForTime,
 } from './garage.js';
 import { formatTime, formatDeltaShort } from './hud.js';
+import { createGarageScene } from './garageScene.js';
 
 const FIXED_DT = TIMESTEP;
 const MAX_STEPS = 16;
@@ -99,6 +101,10 @@ export class Game {
     this.roadster = null;
     this.ghostRoadster = null;
     this._buildCars();
+    this.garageScene = createGarageScene();
+    this.garageScene.visible = false;
+    this.scene.add(this.garageScene);
+    this._garageSavedEnv = null;
 
     // Restore the last chosen circuit if it still exists.
     let storedTrack = null;
@@ -231,6 +237,7 @@ export class Game {
     this.camera.updateMenu(0);
     this.world.update(0, this.worldTime);
     this._updateSun(this.track.bounds.centerX, this.track.bounds.centerZ, true);
+    if (this._trackTabs) this._setTrackTab(getTrackCollection(this.currentDef), false);
     this._refreshMenu();
   }
 
@@ -442,6 +449,7 @@ export class Game {
       btn.type = 'button';
       btn.className = 'track-tile';
       btn.dataset.trackId = def.id;
+      btn.dataset.collection = getTrackCollection(def);
       btn.setAttribute('aria-pressed', 'false');
 
       const swatch = document.createElement('span');
@@ -472,6 +480,50 @@ export class Game {
       });
       grid.appendChild(btn);
       this._trackTiles.set(def.id, { btn, best: bestEl });
+    }
+
+    // Map-pack tabs: Original Maps / Drop 1.
+    this._trackTabs = new Map();
+    const tabEls = document.querySelectorAll('[data-track-tab]');
+    if (tabEls.length) {
+      tabEls.forEach((tabBtn) => {
+        this._trackTabs.set(tabBtn.dataset.trackTab, tabBtn);
+        tabBtn.addEventListener('click', () => {
+          this.audio.init();
+          this.audio.uiClick();
+          this._setTrackTab(tabBtn.dataset.trackTab);
+        });
+      });
+    } else {
+      for (const tab of TRACK_TABS) this._trackTabs.set(tab.id, null);
+    }
+    this._setTrackTab(getTrackCollection(this.currentDef), false);
+  }
+
+  _setTrackTab(tab, persist = true) {
+    if (!this._trackTabs || !this._trackTabs.has(tab)) tab = 'original';
+    this.trackTab = tab;
+    for (const [id, tabBtn] of this._trackTabs) {
+      if (!tabBtn) continue;
+      const selected = id === tab;
+      tabBtn.classList.toggle('is-selected', selected);
+      tabBtn.setAttribute('aria-selected', selected ? 'true' : 'false');
+      tabBtn.tabIndex = selected ? 0 : -1;
+    }
+    if (this._trackTiles) {
+      for (const [id, tile] of this._trackTiles) {
+        const show = getTrackCollection(TRACK_BY_ID[id]) === tab;
+        tile.btn.classList.toggle('is-hidden', !show);
+      }
+    }
+    const grid = $('track-grid');
+    if (grid) {
+      grid.dataset.collection = tab;
+      if (persist) {
+        // keep the list scrolled to the top when switching packs
+        const panel = grid.closest('.tracks-panel');
+        if (panel) panel.scrollTop = 0;
+      }
     }
   }
 
@@ -1105,10 +1157,12 @@ export class Game {
     const vx = (b.x - a.x) / probe;
     const vz = (b.z - a.z) / probe;
     const speed = Math.hypot(vx, vz);
-    const fake = { x: a.x, z: a.z, heading: a.heading, vx, vz, speed, vLong: speed };
+    const gp = sp.player.progressAt ? sp.player.progressAt(t) : 0;
+    const gy = this.track.elevationAt(gp);
+    const fake = { x: a.x, y: gy, z: a.z, heading: a.heading, vx, vz, speed, vLong: speed };
     const g = this.ghostRoadster.root;
     g.visible = true;
-    g.position.set(a.x, ROAD_Y + 0.02, a.z);
+    g.position.set(a.x, gy + ROAD_Y + 0.02, a.z);
     g.rotation.set(0, a.heading, 0);
     if (snap) {
       this.cameraCtrl.yaw = a.heading;
@@ -1309,6 +1363,40 @@ export class Game {
     });
   }
 
+  /** Swap the active race map out for the dedicated indoor garage room. */
+  _setGarageMode(on) {
+    if (!this.garageScene) return;
+    this.garageScene.visible = !!on;
+    if (this.world) this.world.group.visible = !on;
+    if (this.trackMesh) this.trackMesh.visible = !on;
+    if (on) {
+      if (!this._garageSavedEnv) {
+        this._garageSavedEnv = {
+          bg: this.scene.background && this.scene.background.isColor ? this.scene.background.getHex() : null,
+          fog: this.scene.fog,
+        };
+      }
+      this.scene.background = new THREE.Color('#0c1118');
+      this.scene.fog = null;
+      if (this.hemi) {
+        this.hemi.color.set('#eef4ff');
+        this.hemi.groundColor.set('#6c7480');
+        this.hemi.intensity = 1.5;
+      }
+      if (this.sun) {
+        this.sun.color.set('#fff4e4');
+        this.sun.intensity = 2.6;
+      }
+    } else {
+      if (this._garageSavedEnv) {
+        if (this._garageSavedEnv.bg !== null) this.scene.background = new THREE.Color(this._garageSavedEnv.bg);
+        this.scene.fog = this._garageSavedEnv.fog;
+        this._garageSavedEnv = null;
+      }
+      this._applyTheme(this.currentDef);
+    }
+  }
+
   showScreen(name) {
     const prev = this.activeScreen;
     for (const id of SCREEN_IDS) {
@@ -1317,15 +1405,19 @@ export class Game {
     this.activeScreen = name || null;
     document.body.classList.toggle('has-overlay', !!name);
     this._pendingFocus = name && PRIMARY_BUTTONS[name] ? name : null;
+    if (name === 'tracks' && this._trackTabs && this.currentDef) {
+      this._setTrackTab(getTrackCollection(this.currentDef), false);
+    }
     if (this.state === 'menu' && this.cameraCtrl) {
       if (name === 'garage') {
-        // Park the car part-way down the start straight so the bunting gate
-        // posts never swing between the showroom camera and the car.
-        this.showroomPose = this.track.poseAt(26, 0);
+        // Park the car on a turntable inside the dedicated garage room.
+        this.showroomPose = { x: 0, y: 0, z: 0, heading: 0.55 };
+        this._setGarageMode(true);
         this.cameraCtrl.enterGarage();
         this.cameraCtrl.updateGarage(0, this.showroomPose);
-        this._updateSun(this.showroomPose.x, this.showroomPose.z, false);
+        this._updateSun(0, 0, false);
       } else if (prev === 'garage') {
+        this._setGarageMode(false);
         this.showroomPose = null;
         this.syncCarVisual(0.016);
         this.cameraCtrl.updateMenu(0);
@@ -1521,8 +1613,9 @@ export class Game {
   update(dt) {
     this._applyPendingFocus();
     const paused = this.state === 'paused';
+    const inGarage = this.state === 'menu' && this.activeScreen === 'garage';
     if (!paused) this.worldTime += dt;
-    this.world.update(paused ? 0 : dt, this.worldTime);
+    if (!inGarage) this.world.update(paused ? 0 : dt, this.worldTime);
 
     switch (this.state) {
       case 'menu':
@@ -1681,12 +1774,19 @@ export class Game {
     // lean/dive and wheel travel are cosmetic suspension read-outs, so the
     // wheels stay planted while the coupe rolls and pitches over them.
     const vr = this.physics.getVisualRoot();
-    root.position.set(vr.x, vr.y + ROAD_Y, vr.z);
+    const groundY = car.y ?? 0;
+    root.position.set(vr.x, groundY + ROAD_Y, vr.z);
     root.quaternion.set(car.qx, car.qy, car.qz, car.qw);
+    if ((car.speed ?? 0) > 0.2 && this.track.elevationDef) {
+      const slope = (this.track.elevationAt((car.s ?? 0) + 1.2) - this.track.elevationAt((car.s ?? 0) - 1.2)) / 2.4;
+      if (Math.abs(slope) > 0.002) {
+        root.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan(slope) * 0.85));
+      }
+    }
     if (this.state === 'menu' && this.activeScreen === 'garage' && this.showroomPose) {
       const sp = this.showroomPose;
       const h = sp.heading || 0;
-      root.position.set(sp.x, ROAD_Y, sp.z);
+      root.position.set(sp.x, (sp.y ?? 0) + ROAD_Y, sp.z);
       root.quaternion.set(0, Math.sin(h / 2), 0, Math.cos(h / 2));
     }
     if (this.roadster.body) {
@@ -1705,7 +1805,14 @@ export class Game {
     if (!this.ghostPos) return;
     const g = this.ghostRoadster.root;
     g.visible = true;
-    g.position.set(this.ghostPos.x, ROAD_Y + 0.02, this.ghostPos.z);
+    let gy = 0;
+    if (this.track.elevationDef) {
+      const gp = this.ghostPlayer && this.ghostPlayer.progressAt
+        ? this.ghostPlayer.progressAt(this.state === 'countdown' ? 0 : this.elapsed)
+        : 0;
+      gy = this.track.elevationAt(gp);
+    }
+    g.position.set(this.ghostPos.x, gy + ROAD_Y + 0.02, this.ghostPos.z);
     g.rotation.y = this.ghostPos.heading;
   }
 

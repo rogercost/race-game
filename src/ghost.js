@@ -206,6 +206,27 @@ export class GhostPlayer {
     };
   }
 
+  /** Track progress (metres) of the ghost at time t. */
+  progressAt(t) {
+    const s = this.samples;
+    if (!s.length) return 0;
+    if (t <= s[0][0]) return s[0][4] ?? 0;
+    const last = s[s.length - 1];
+    if (t >= last[0]) return last[4] ?? 0;
+    let lo = 0;
+    let hi = s.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (s[mid][0] <= t) lo = mid;
+      else hi = mid;
+    }
+    const a = s[lo];
+    const b = s[hi];
+    const span = b[0] - a[0] || 1;
+    const k = (t - a[0]) / span;
+    return (a[4] ?? 0) + ((b[4] ?? 0) - (a[4] ?? 0)) * k;
+  }
+
   /** Time at which the ghost reached a given track progress (meters). */
   timeAtProgress(p) {
     const s = this.samples;

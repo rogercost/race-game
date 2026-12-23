@@ -51,6 +51,9 @@ class Minimap {
     for (const s of track.samples) maxR = Math.max(maxR, Math.hypot(s.x - this.cx, s.z - this.cz));
     this.scale = 55 / (maxR + 4);
     this.trackPts = track.samples.filter((_, i) => i % 3 === 0).map((s) => ({ x: s.x - this.cx, z: s.z - this.cz }));
+    this.branchPts = track.forkBranch
+      ? track.forkBranch.samples.filter((_, i) => i % 2 === 0).map((s) => ({ x: s.x - this.cx, z: s.z - this.cz }))
+      : null;
     this.coastPts = coast ? coast.map((p) => ({ x: p.x - this.cx, z: p.z - this.cz })) : null;
     this.dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
     canvas.width = this.size * this.dpr;
@@ -96,21 +99,25 @@ class Minimap {
     }
 
     // Circuit: sand shoulder underneath, then asphalt, then dashed center.
-    ctx.beginPath();
-    this.trackPts.forEach((p, i) => {
-      const [x, y] = this._mapPoint(p.x, p.z, cosY, sinY);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
+    const strokeRoute = (pts, close) => {
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const [x, y] = this._mapPoint(p.x, p.z, cosY, sinY);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      if (close) ctx.closePath();
+      ctx.strokeStyle = this.colors.shoulder;
+      ctx.lineWidth = ROAD_HALF_WIDTH * 2 * this.scale + 2.6;
+      ctx.stroke();
+      ctx.strokeStyle = this.colors.road;
+      ctx.lineWidth = ROAD_HALF_WIDTH * 2 * this.scale;
+      ctx.stroke();
+    };
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.strokeStyle = this.colors.shoulder;
-    ctx.lineWidth = ROAD_HALF_WIDTH * 2 * this.scale + 2.6;
-    ctx.stroke();
-    ctx.strokeStyle = this.colors.road;
-    ctx.lineWidth = ROAD_HALF_WIDTH * 2 * this.scale;
-    ctx.stroke();
+    if (this.branchPts && this.branchPts.length > 1) strokeRoute(this.branchPts, false);
+    strokeRoute(this.trackPts, true);
 
     // Start/finish tick
     const s0 = this.track.samples[0];

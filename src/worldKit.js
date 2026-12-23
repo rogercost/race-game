@@ -101,12 +101,15 @@ export function distToPolygonEdge(x, z, poly) {
 
 export function distToCenterline(track, x, z) {
   let best = Infinity;
-  const s = track.samples;
-  for (let i = 0; i < s.length; i += 2) {
-    const dx = x - s[i].x, dz = z - s[i].z;
-    const d = dx * dx + dz * dz;
-    if (d < best) best = d;
-  }
+  const test = (s) => {
+    for (let i = 0; i < s.length; i += 2) {
+      const dx = x - s[i].x, dz = z - s[i].z;
+      const d = dx * dx + dz * dz;
+      if (d < best) best = d;
+    }
+  };
+  test(track.samples);
+  if (track.forkBranch) test(track.forkBranch.samples);
   return Math.sqrt(best);
 }
 

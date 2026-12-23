@@ -1,15 +1,16 @@
 // Dev tool: sanity-check circuit geometry (lap length, corner radii, clearance)
 // and emit an SVG preview. Usage: node tools/eval-track.mjs [out.svg]
 import { writeFileSync } from 'node:fs';
-import { sampleCenterline } from '../src/track.js';
+import { sampleCenterline, evalElevation } from '../src/track.js';
 import {
   CONTROL_POINTS,
   ROAD_HALF_WIDTH,
   WALL_OFFSET,
 } from '../src/trackData.js';
 
-export function analyzeTrack(controlPoints = CONTROL_POINTS, spacing = 1.0) {
+export function analyzeTrack(controlPoints = CONTROL_POINTS, spacing = 1.0, elevation = null) {
   const { length, count, ds, pts } = sampleCenterline(controlPoints, spacing);
+  const ys = elevation ? pts.map((_, i) => evalElevation(elevation, i * ds, length)) : null;
   // Curvature / radius from 3 consecutive samples via circumradius.
   const radii = [];
   for (let i = 0; i < count; i++) {
@@ -41,6 +42,9 @@ export function analyzeTrack(controlPoints = CONTROL_POINTS, spacing = 1.0) {
   for (let i = 0; i < count; i += 2) {
     for (let j = i + minArcSamples; j < count; j += 2) {
       if (count - (j - i) < minArcSamples) continue;
+      // A crossing/overlap is allowed when one deck is clearly above the other
+      // (e.g. a bridge the lap drives over and later passes underneath).
+      if (ys && Math.abs(ys[i] - ys[j]) > 4.2) continue;
       const d = Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z);
       if (d < minClear) {
         minClear = d;

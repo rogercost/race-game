@@ -1254,8 +1254,8 @@ export function buildOriginalWorld(track, kit) {
     { x: apex.x + out.x * 33 + apex.tz * 13, z: apex.z + out.z * 33 - apex.tx * 13 },
   ];
   const cottagePos = {
-    x: lhPos.x - apex.tx * 8.6 - out.x * 0.6,
-    z: lhPos.z - apex.tz * 8.6 - out.z * 0.6,
+    x: lhPos.x - apex.tx * 8.6 + out.x * 2.2,
+    z: lhPos.z - apex.tz * 8.6 + out.z * 2.2,
   };
 
   const island = buildIsland(track, capePts);

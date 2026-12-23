@@ -274,6 +274,7 @@ export class Effects {
     const forwardX = Math.sin(car.heading);
     const forwardZ = Math.cos(car.heading);
     const onRoad = car.onRoad;
+    const baseY = car.y || 0;
 
     // How hard is the car turning / sliding? Drives smoke amount and mark strength.
     const slipK = clamp((car.slip - 0.8) / 4.5, 0, 1);
@@ -302,7 +303,7 @@ export class Effects {
         for (let w = 0; w < 2; w++) {
           const lx = w === 0 ? 0.82 : -0.82;
           const wp = this._wheelWorld(car, lx, -1.2);
-          this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, forwardX, forwardZ, width, this._skidColor);
+          this._skidSegment(this.skidTrails[w], wp.x, baseY + SKID_Y, wp.z, forwardX, forwardZ, width, this._skidColor);
         }
       } else {
         this.skidTrails[0].active = false;
@@ -322,7 +323,7 @@ export class Effects {
             this._spawn(
               this.smoke,
               wp.x + (Math.random() - 0.5) * 0.26,
-              0.36,
+              baseY + 0.36,
               wp.z + (Math.random() - 0.5) * 0.26,
               car.vx * 0.42 + (Math.random() - 0.5) * (0.6 + smokeK * 0.8),
               0.65 + Math.random() * 0.6 + smokeK * 0.35,
@@ -346,7 +347,7 @@ export class Effects {
         for (let w = 0; w < 2; w++) {
           const lx = w === 0 ? 0.82 : -0.82;
           const wp = this._wheelWorld(car, lx, -1.2);
-          this._skidSegment(this.skidTrails[w], wp.x, SKID_Y, wp.z, forwardX, forwardZ, width, this._skidColor);
+          this._skidSegment(this.skidTrails[w], wp.x, baseY + SKID_Y, wp.z, forwardX, forwardZ, width, this._skidColor);
         }
       } else {
         this.skidTrails[0].active = false;
@@ -365,7 +366,7 @@ export class Effects {
         this._spawn(
           this.dust,
           wp.x + (Math.random() - 0.5) * 0.25,
-          0.22,
+          baseY + 0.22,
           wp.z + (Math.random() - 0.5) * 0.25,
           -car.vx * 0.12 + (Math.random() - 0.5) * 1.2,
           0.55 + Math.random() * 0.6,

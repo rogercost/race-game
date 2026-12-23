@@ -2321,6 +2321,60 @@ body.touch-on .offroad-pill {
   color: var(--ink);
 }
 
+.track-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  background: rgba(34, 50, 71, 0.08);
+  clip-path: polygon(0 8px, 8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+}
+
+.track-tab {
+  appearance: none;
+  border: 0;
+  padding: 9px 8px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink-soft);
+  background: transparent;
+  cursor: pointer;
+  clip-path: polygon(0 6px, 6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.track-tab:hover {
+  color: var(--ink);
+  background: rgba(255, 251, 243, 0.55);
+}
+
+.track-tab:active {
+  transform: translateY(1px);
+}
+
+.track-tab.is-selected {
+  color: #fffaf2;
+  background: linear-gradient(180deg, #2f9bb3 0%, #1f7f97 100%);
+  box-shadow: 0 3px 0 rgba(15, 77, 94, 0.55);
+}
+
+.track-tab:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}
+
+.track-more {
+  margin: -2px 0 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+  opacity: 0.85;
+}
+
 .screen-tracks .track-grid {
   display: grid;
   grid-template-columns: 1fr;

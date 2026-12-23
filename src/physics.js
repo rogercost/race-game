@@ -72,6 +72,11 @@ export const CAR = Object.freeze({
   wallRestitution: 0.2, // DS6 reflects the normal component by -1.2 (bounce = 0.2)
   wallHitThreshold: 0.8, // m/s normal impact needed to count as a bump for game feedback
   wallFrictionLoss: 1, // engine-speed multiplier = travel-direction dot product after impact
+  // ---- Rideable inner rails (sakura / christmas / whistle) ------------------
+  railImpactSlow: 0.5, // up to 50% speed scrub on a hard rail hit
+  railRideDrag: 0.35, // velocity drag per second while riding the rail
+  railEngineDrag: 1.25, // engine-speed decay per second while riding (keeps speed capped)
+  railRideTurnRate: 7.5, // rad/s the rail steers the car toward its tangent
   // ---- Surfaces (added on top of DS6 for this game's runoff) ----------------
   offRoadGrip: 0.2, // extra velocity grip decay multiplier in the runoff (gentle)
   offRoadEngine: 0.8, // drive-force multiplier off the asphalt
@@ -191,7 +196,7 @@ export class CarPhysics {
   _placeAtPose(pose, s, progress) {
     const cfg = this.cfg;
     const q = quatFromHeading(pose.heading);
-    const nearest = this.track.nearest(pose.x, pose.z);
+    const nearest = this.track.nearest(pose.x, pose.z, -1, 30, pose.y ?? null);
 
     this.engineSpeed = 0;
     this.vx = 0;
@@ -208,7 +213,7 @@ export class CarPhysics {
     const car = this.car;
     const L = this.track.length;
     car.x = pose.x;
-    car.y = 0;
+    car.y = pose.y ?? 0;
     car.z = pose.z;
     car.vx = 0; car.vy = 0; car.vz = 0; car.vLong = 0; car.vLat = 0; car.speed = 0;
     car.heading = pose.heading;
@@ -343,9 +348,11 @@ export class CarPhysics {
       const relRight = Math.abs(rx * near.nx + rz * near.nz);
       const relFwd = Math.abs(fx * near.nx + fz * near.nz);
       const halfExtent = cfg.colliderHalf[0] * relRight + cfg.colliderHalf[1] * relFwd;
-      const margin = WALL_OFFSET - 0.05 - halfExtent;
+      const wallOffset = track.barrierOffsetAt ? track.barrierOffsetAt(near.s) : WALL_OFFSET;
+      const margin = wallOffset - 0.05 - halfExtent;
       const lat = near.lateral;
       const side = lat >= 0 ? 1 : -1;
+      const rideRail = !!(track.railRide && track.hasInnerBarrierAt && track.hasInnerBarrierAt(near.s));
       if (Math.abs(lat) > margin) {
         // Inward barrier normal (back toward the track centerline).
         const nx = -side * near.nx;
@@ -355,7 +362,34 @@ export class CarPhysics {
         this.z += nz * push;
 
         const vn = vx * nx + vz * nz;
-        if (vn < 0) {
+        if (rideRail) {
+          // Rideable inner rail: no bounce. Lock the velocity onto the rail
+          // tangent, scrub speed hard, and let the rail steer the nose around
+          // the bend so leaning on it carries the car through the corner.
+          let vt = vx * near.tx + vz * near.tz;
+          if (Math.abs(vt) < 0.5) {
+            const fwdDot = Math.sin(this.heading) * near.tx + Math.cos(this.heading) * near.tz;
+            const dir0 = fwdDot >= 0 ? 1 : -1;
+            vt = Math.max(1.5, Math.hypot(vx, vz) * 0.35) * dir0;
+          }
+          const dir = vt >= 0 ? 1 : -1;
+          const ux = near.tx * dir;
+          const uz = near.tz * dir;
+          const impact = Math.max(0, -vn);
+          const impactKeep = 1 - cfg.railImpactSlow * clamp((impact - 0.6) / 16, 0, 1);
+          const along = Math.max(0, vt * dir) * impactKeep * Math.exp(-cfg.railRideDrag * dt);
+          vx = ux * along;
+          vz = uz * along;
+          E *= impactKeep * Math.exp(-cfg.railEngineDrag * dt);
+          this.engineSpeed = E;
+          const targetHeading = Math.atan2(ux, uz);
+          const dh = wrapAngle(targetHeading - this.heading);
+          const maxTurn = cfg.railRideTurnRate * dt;
+          this.heading = wrapAngle(this.heading + clamp(dh, -maxTurn, maxTurn));
+          this.omega *= Math.max(0, 1 - cfg.railRideTurnRate * dt * 0.6);
+          wallImpact = Math.max(wallImpact, Math.abs(vn) * 1.15);
+          car.wallSide = side;
+        } else if (vn < 0) {
           const oldVx = vx;
           const oldVz = vz;
           const oldSpeed = Math.hypot(oldVx, oldVz);
@@ -375,6 +409,40 @@ export class CarPhysics {
           }
           wallImpact = Math.abs(vn) * (1 + cfg.wallRestitution);
           car.wallSide = side;
+        }
+      }
+    }
+    // --- 4b) Circular obstacle collision (e.g. tree trunks / posts) -----------
+    if (!open && track.obstacles && track.obstacles.length) {
+      const carRadius = 1.0;
+      for (const o of track.obstacles) {
+        const ox = this.x - o.x, oz = this.z - o.z;
+        const dist = Math.hypot(ox, oz);
+        const rr = (o.r ?? 1) + carRadius;
+        if (dist >= rr || dist < 1e-4) continue;
+        const nx = ox / dist, nz = oz / dist;
+        const push = rr - dist;
+        this.x += nx * push;
+        this.z += nz * push;
+        const vn = vx * nx + vz * nz;
+        if (vn < 0) {
+          const oldVx = vx;
+          const oldVz = vz;
+          const oldSpeed = Math.hypot(oldVx, oldVz);
+          vx -= (1 + cfg.wallRestitution) * vn * nx;
+          vz -= (1 + cfg.wallRestitution) * vn * nz;
+          const newSpeed = Math.hypot(vx, vz);
+          let dot = oldSpeed > 1e-6 && newSpeed > 1e-6
+            ? (vx * oldVx + vz * oldVz) / (newSpeed * oldSpeed)
+            : 0;
+          if (dot < 0) dot = 0;
+          if (cfg.wallFrictionLoss) {
+            const keep = 1 - cfg.wallFrictionLoss * (1 - dot);
+            E = keep <= 0 ? 0 : E * keep;
+            this.engineSpeed = E;
+          }
+          wallImpact = Math.max(wallImpact, Math.abs(vn) * (1 + cfg.wallRestitution));
+          car.wallSide = 0;
         }
       }
     }
@@ -413,7 +481,7 @@ export class CarPhysics {
 
     const cfgCar = car;
     cfgCar.x = this.x;
-    cfgCar.y = 0;
+    cfgCar.y = near.y ?? 0;
     cfgCar.z = this.z;
     cfgCar.heading = this.heading;
     const q = quatFromHeading(this.heading);

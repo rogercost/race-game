@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "A sunny, low-poly top-down drift time trial: one retro wedge coupe, eight themed circuits, Scratch Drifting Sim 6-style physics.",
+  "description": "A sunny, low-poly top-down drift time trial: customizable garage cars, 18 themed circuits across two map packs, Scratch Drifting Sim 6-style physics.",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",

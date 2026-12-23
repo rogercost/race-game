@@ -2,7 +2,7 @@ import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Track } from '../src/track.js';
 import { WALL_OFFSET } from '../src/trackData.js';
-import { TRACKS } from '../src/tracks/index.js';
+import { TRACKS, TRACK_BY_ID } from '../src/tracks/index.js';
 import { initPhysics, CarPhysics, CAR, TIMESTEP } from '../src/physics.js';
 import { simulateLap } from '../tools/sim-lap.mjs';
 
@@ -322,4 +322,29 @@ test('the drift-aware autopilot can lap every themed circuit cleanly', () => {
     assert.equal(r.offroadTime, 0, `${def.id} should stay on the road`);
     assert.ok(r.maxSpeed <= CAR.maxSpeed + 0.5, `${def.id} top speed capped`);
   }
+});
+
+test('rideable inner rails scrub speed and steer the car along the bend', () => {
+  const track = new Track(TRACK_BY_ID.christmas);
+  const s = 1005;
+  const pose = track.poseAt(s, 0);
+  const phys = new CarPhysics(track);
+  phys._placeAtPose(pose, s, s);
+  phys.car.trackIndex = Math.floor(s / track.ds);
+  phys.engineSpeed = 30;
+  phys.vx = Math.sin(pose.heading) * 30;
+  phys.vz = Math.cos(pose.heading) * 30;
+  phys.heading = pose.heading;
+  const offset = track.barrierOffsetAt(s);
+  let hits = 0, maxLat = 0;
+  run(phys, 2.0, { steer: -1, throttle: 0.5, brake: 0 }, (_i, hit) => {
+    if (hit > 0.1) hits++;
+    maxLat = Math.max(maxLat, Math.abs(phys.car.lateral));
+  });
+  assert.ok(hits > 10, `the car could ride the inner rail (${hits} contact frames)`);
+  assert.ok(maxLat > 3 && maxLat < offset + 0.5, `the rail keeps the car on the road (max lateral ${maxLat.toFixed(2)})`);
+  assert.ok(phys.car.speed < 20, `rail riding scrubs speed (${phys.car.speed.toFixed(1)} m/s)`);
+  const trackHeading = track.poseAt(phys.car.s, 0).heading;
+  const err = Math.abs(Math.atan2(Math.sin(phys.heading - trackHeading), Math.cos(phys.heading - trackHeading)));
+  assert.ok(err < 1.2, `the rail turns the car with the bend (heading error ${err.toFixed(2)} rad)`);
 });
