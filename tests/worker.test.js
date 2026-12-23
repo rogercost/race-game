@@ -223,6 +223,37 @@ test('worker stores ghost traces, flags entries and serves them for replay', asy
   assert.equal(res.status, 405);
 });
 
+test('worker sync accepts a full top-10 batch of ghost traces', async () => {
+  const db = new FakeD1();
+  // Match the compacted 10 Hz ghost size (~10-12 KB each), so the batch is >64 KB.
+  const ghost = Array.from({ length: 330 }, (_, i) => [
+    i / 10,
+    Math.round((-100 + i * 0.5) * 100) / 100,
+    Math.round((25.25 + i * 0.25) * 100) / 100,
+    1.234,
+    i * 3.5,
+  ]);
+  const entries = Array.from({ length: 10 }, (_, i) => ({
+    id: `local-${i}`,
+    name: `Racer ${i}`,
+    time: 30 + i,
+    date: `2026-01-0${(i % 9) + 1}T00:00:00.000Z`,
+    ghost,
+  }));
+  const payload = JSON.stringify({ entries });
+  assert.ok(payload.length > 65536, 'test payload exceeds the old 64 KB limit');
+
+  const res = await call(db, '/api/leaderboards/beach/sync', { method: 'POST', body: payload });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.entries.length, 10);
+  assert.ok(body.entries.every((e) => e.hasGhost));
+
+  const ghostRes = await call(db, '/api/leaderboards/beach/local-0/ghost');
+  assert.equal(ghostRes.status, 200);
+  assert.equal((await ghostRes.json()).ghost.length, 330);
+});
+
 test('worker sync is idempotent and keeps client ids', async () => {
   const db = new FakeD1();
   const payload = {
