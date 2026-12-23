@@ -90,6 +90,77 @@ export function createBuilder(kit) {
 export const vcMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export const vcDoubleMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 
+/** Triangular-prism gable roof geometry. Ridge runs along Z by default, or X when ridgeAlongX. */
+export function gableRoofGeo(acrossSpan, alongLength, roofHeight, ridgeAlongX = false) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-acrossSpan / 2, 0);
+  shape.lineTo(acrossSpan / 2, 0);
+  shape.lineTo(0, roofHeight);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: alongLength, bevelEnabled: false });
+  geo.translate(0, 0, -alongLength / 2);
+  if (ridgeAlongX) geo.rotateY(Math.PI / 2);
+  return geo;
+}
+
+/** Local-space placement helper: lets callers build scenes in local coordinates and merge into a shared builder. */
+export function createLocalPlacer(builder, x, z, yaw = 0, y0 = 0) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const P = (lx, lz) => [x + cs * lx + sn * lz, z - sn * lx + cs * lz];
+  // Compose local X/Z tilts with the world yaw properly. Passing (rx, yaw, rz)
+  // straight into a builder would apply the tilt around the world X axis first.
+  const qY = new THREE.Quaternion(), qX = new THREE.Quaternion(), qZ = new THREE.Quaternion();
+  const AY = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);
+  const eOut = new THREE.Euler();
+  const localEuler = (rx, ry, rz) => {
+    qY.setFromAxisAngle(AY, yaw + ry);
+    if (rx) { qX.setFromAxisAngle(AX, rx); qY.multiply(qX); }
+    if (rz) { qZ.setFromAxisAngle(AZ, rz); qY.multiply(qZ); }
+    eOut.setFromQuaternion(qY, 'XYZ');
+    return eOut;
+  };
+  return {
+    yaw,
+    box(w, h, d, color, lx = 0, ly = 0, lz = 0, rx = 0, ry = 0, rz = 0) {
+      const [wx, wz] = P(lx, lz);
+      const e = localEuler(rx, ry, rz);
+      builder.box(w, h, d, color, wx, y0 + ly, wz, e.x, e.y, e.z);
+    },
+    cyl(rt, rb, h, seg, color, lx = 0, ly = 0, lz = 0, rx = 0, ry = 0, rz = 0) {
+      const [wx, wz] = P(lx, lz);
+      const e = localEuler(rx, ry, rz);
+      builder.cyl(rt, rb, h, seg, color, wx, y0 + ly, wz, e.x, e.y, e.z);
+    },
+    cone(r, h, seg, color, lx = 0, ly = 0, lz = 0, rx = 0, ry = 0, rz = 0) {
+      const [wx, wz] = P(lx, lz);
+      const e = localEuler(rx, ry, rz);
+      builder.cone(r, h, seg, color, wx, y0 + ly, wz, e.x, e.y, e.z);
+    },
+    sphere(r, color, lx = 0, ly = 0, lz = 0, sx = 1, sy = 1, sz = 1, ws = 6, hs = 4) {
+      const [wx, wz] = P(lx, lz);
+      builder.sphere(r, color, wx, y0 + ly, wz, sx, sy, sz, ws, hs);
+    },
+    ico(r, color, lx = 0, ly = 0, lz = 0, sx = 1, sy = 1, sz = 1, ry = 0, detail = 0) {
+      const [wx, wz] = P(lx, lz);
+      builder.ico(r, color, wx, y0 + ly, wz, sx, sy, sz, yaw + ry, detail);
+    },
+    torus(r, tube, color, lx = 0, ly = 0, lz = 0, rx = 0, ry = 0, rz = 0, radial = 5, tubular = 12) {
+      const [wx, wz] = P(lx, lz);
+      const e = localEuler(rx, ry, rz);
+      builder.torus(r, tube, color, wx, y0 + ly, wz, e.x, e.y, e.z, radial, tubular);
+    },
+    beam(ax, ay, az, bx, by, bz, th, color, th2 = th) {
+      const [wx1, wz1] = P(ax, az), [wx2, wz2] = P(bx, bz);
+      builder.beam(wx1, y0 + ay, wz1, wx2, y0 + by, wz2, th, color, th2);
+    },
+    geo(geo, color, lx = 0, ly = 0, lz = 0, rx = 0, ry = 0, rz = 0) {
+      const [wx, wz] = P(lx, lz);
+      const e = localEuler(rx, ry, rz);
+      builder.add(geo, color, wx, y0 + ly, wz, e.x, e.y, e.z);
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Geometry merging + instancing helpers
 // ---------------------------------------------------------------------------
@@ -305,6 +376,104 @@ export function addLand(kit, group, track, opts) {
   group.add(land.group);
   kit.setCoast(land.coast);
   return land;
+}
+
+// ---------------------------------------------------------------------------
+// Low-poly villager / beachgoer figure built out of a few colored primitives
+// ---------------------------------------------------------------------------
+export function addPerson(builder, x, z, {
+  y = 0,
+  yaw = 0,
+  scale = 1,
+  pose = 'stand',
+  skin = '#f1c27d',
+  hair = '#3b2a20',
+  top = '#f25f5c',
+  bottom = '#2f7fd1',
+  legs = null,
+  hat = null,
+  umbrella = null,
+  sunglasses = false,
+} = {}) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const W = (lx, lz) => [x + cs * lx + sn * lz, z - sn * lx + cs * lz];
+  const s = scale;
+  const box = (w, h, d, color, lx, ly, lz, rx = 0) => {
+    const [wx, wz] = W(lx, lz);
+    builder.box(w * s, h * s, d * s, color, wx, y + ly * s, wz, rx, yaw, 0);
+  };
+  const sphere = (r, color, lx, ly, lz, sy = 1, sz = 1) => {
+    const [wx, wz] = W(lx, lz);
+    builder.sphere(r * s, color, wx, y + ly * s, wz, 1, sy, sz, 5, 3);
+  };
+  const cyl = (rt, rb, h, seg, color, lx, ly, lz) => {
+    const [wx, wz] = W(lx, lz);
+    builder.cyl(rt * s, rb * s, h * s, seg, color, wx, y + ly * s, wz);
+  };
+  const cone = (r, h, seg, color, lx, ly, lz) => {
+    const [wx, wz] = W(lx, lz);
+    builder.cone(r * s, h * s, seg, color, wx, y + ly * s, wz);
+  };
+  const legColor = legs || skin;
+
+  if (pose === 'lie') {
+    box(0.42, 0.2, 0.72, top, 0, 0.14, 0.06);
+    box(0.44, 0.19, 0.28, bottom, 0, 0.14, -0.42);
+    box(0.16, 0.17, 0.66, legColor, -0.12, 0.12, -0.88);
+    box(0.16, 0.17, 0.66, legColor, 0.12, 0.12, -0.88);
+    box(0.11, 0.13, 0.5, skin, -0.3, 0.12, 0.16);
+    box(0.11, 0.13, 0.5, skin, 0.3, 0.12, 0.16);
+    sphere(0.16, skin, 0, 0.18, 0.57, 1, 1);
+    sphere(0.17, hair, 0, 0.23, 0.52, 0.62, 0.9);
+    if (sunglasses) box(0.22, 0.06, 0.05, '#22303c', 0, 0.2, 0.69);
+    if (umbrella) {
+      cyl(0.03, 0.03, 2.0, 5, '#4a4f55', 0.4, 0.45, -0.3);
+      cone(0.78, 0.34, 8, umbrella, 0.4, 1.5, -0.3);
+    }
+    return;
+  }
+
+  if (pose === 'sit') {
+    box(0.44, 0.24, 0.3, bottom, 0, 0.44, 0);
+    box(0.42, 0.5, 0.26, top, 0, 0.82, 0);
+    box(0.17, 0.18, 0.62, legColor, -0.13, 0.25, 0.3);
+    box(0.17, 0.18, 0.62, legColor, 0.13, 0.25, 0.3);
+    box(0.11, 0.46, 0.14, skin, -0.29, 0.76, 0.06);
+    box(0.11, 0.46, 0.14, skin, 0.29, 0.76, 0.06);
+    sphere(0.17, skin, 0, 1.18, 0, 1, 1);
+    sphere(0.175, hair, 0, 1.24, -0.03, 0.66, 1);
+    if (hat) {
+      cyl(0.26, 0.26, 0.045, 8, hat, 0, 1.3, 0);
+      cyl(0.15, 0.17, 0.17, 8, hat, 0, 1.39, 0);
+    }
+    if (umbrella) {
+      cyl(0.03, 0.03, 2.15, 5, '#4a4f55', 0.35, 1.05, 0.08);
+      cone(0.8, 0.35, 5 + 3, umbrella, 0.35, 2.2, 0.08);
+    }
+    return;
+  }
+
+  // Standing / walking figure. `walk` swings the limbs for a mid-stride pose.
+  const swing = pose === 'walk' ? 0.15 : 0;
+  const legHz = pose === 'walk' ? 0.5 : 0.68;
+  box(0.17, legHz, 0.2, legColor, -0.13, pose === 'walk' ? 0.38 : 0.36, swing);
+  box(0.17, legHz, 0.2, legColor, 0.13, pose === 'walk' ? 0.38 : 0.36, -swing);
+  box(0.48, 0.26, 0.3, bottom, 0, 0.81, 0);
+  box(0.44, 0.54, 0.28, top, 0, 1.21, 0);
+  box(0.11, 0.5, 0.14, skin, -0.29, 1.17, -swing * 0.8);
+  box(0.11, 0.5, 0.14, skin, 0.29, 1.17, swing * 0.8);
+  sphere(0.17, skin, 0, 1.6, 0, 1, 1);
+  sphere(0.175, hair, 0, 1.66, -0.03, 0.64, 1);
+  if (sunglasses) box(0.22, 0.06, 0.05, '#22303c', 0, 1.63, 0.16);
+  if (hat) {
+    cyl(0.27, 0.27, 0.045, 8, hat, 0, 1.72, 0);
+    cyl(0.16, 0.17, 0.17, 8, hat, 0, 1.81, 0);
+  }
+  if (umbrella) {
+    cyl(0.03, 0.03, 2.22, 5, '#4a4f55', 0.33, 1.13, 0.06);
+    cone(0.82, 0.36, 8, umbrella, 0.33, 2.31, 0.06);
+    cyl(0.03, 0.04, 0.14, 5, umbrella, 0.33, 2.52, 0.06);
+  }
 }
 
 // ---------------------------------------------------------------------------

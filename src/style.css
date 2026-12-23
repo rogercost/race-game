@@ -3247,6 +3247,14 @@ body.touch-on .offroad-pill {
   letter-spacing: 0.01em;
 }
 
+.options-credit-dad {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-soft, #5d6b74);
+}
+
 .options-settings-btn {
   flex: none;
   padding: 12px 20px;

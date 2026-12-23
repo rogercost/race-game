@@ -46,9 +46,9 @@ remembers its own best lap, ghost and leaderboard.
 | **Neon Fork** | Drop 1 · Cyberpunk | 943 m | Futuristic neon city with two equal-length diverging fork arches around a central holo-tower |
 | **Paris Grand Prix** | Drop 1 · Grand Prix | 1,031 m | Grand prix past the Eiffel Tower, Arc de Triomphe, Louvre pyramid and huge crowds |
 | **Pumpkin Hollow** | Drop 1 · Autumn Forest | 1,100 m | Orange fall forest with pumpkins, drifting leaves, cozy cabins and a winding pumpkin patch circuit |
-| **Boardwalk Beach** | Drop 1 · Seaside | 1,313 m | Sunny beach circuit with a long wooden boardwalk straight, pier, palms, umbrellas and surf |
+| **Boardwalk Beach** | Drop 1 · Seaside | 1,313 m | Sunny beach circuit with boardwalk shopfronts, a pier, crowds, sandcastles, vendors and a busy boat launch with marina docks |
 | **Lunar Crater Run** | Drop 1 · Space | 1,203 m | Moon base circuit driving straight through giant crater rings past a lander and rover |
-| **Rainy Village** | Drop 1 · Rainy Village | 998 m | Wet cobbled lanes through a little village with rain, puddles, lamps and a clock-tower church |
+| **Rainy Village** | Drop 1 · Rainy Village | 998 m | Wet cobbled lanes past a clock-tower church, market hall, school, park, town hall, bakery and horse-drawn caravans |
 | **Sun Temple** | Drop 1 · Aztec Jungle | 1,178 m | Lush grassy circuit around a giant Aztec stepped pyramid, ball court and jungle cenote |
 | **Merry Christmas!** | Drop 1 · Winter Holiday | 1,180 m | Snowy holiday circuit with candy canes, Christmas trees, gifts, snowmen and Santa's flying sleigh |
 
@@ -228,9 +228,9 @@ src/
     cyberpunk.js      Neon Fork — cyberpunk city with an equal-length two-route fork
     paris.js          Paris Grand Prix — Eiffel Tower, Paris landmarks, grandstands and crowds
     autumn.js         Pumpkin Hollow — winding autumn forest, pumpkins, leaves, cabins
-    beach.js          Boardwalk Beach — boardwalk straight, pier, palms, ocean and surf
+    beach.js          Boardwalk Beach — boardwalk shops, crowds, sandcastles, pier and boat launch
     moon.js           Lunar Crater Run — moon craters, lander, rover and regolith
-    rainy.js          Rainy Village — rain, puddles, cottages and church clock tower
+    rainy.js          Rainy Village — rain, church, market hall, school, park, town hall and caravans
     aztec.js          Sun Temple — Aztec stepped pyramid, ball court and jungle
     christmas.js      Merry Christmas! — snow, candy canes, trees, gifts, Santa's sleigh
   leaderboard.js      Global leaderboard client (Worker API + offline cache), local fallback, driver-name persistence, sanitizing

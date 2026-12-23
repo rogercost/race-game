@@ -10,8 +10,8 @@
 //   * heading is independent of the velocity vector: steering adds yaw torque
 //     proportional to sqrt(speed), yaw has inertia, and an alignment torque pulls
 //     the nose back toward the actual direction of travel;
-//   * wall hits reflect the normal velocity component with a little bounce and
-//     scrub the engine speed by how much the travel direction changed.
+//   * wall hits throw the car back off the barrier with a hard elastic bounce,
+//     keep most of the tangential scrape and scrub engine speed by impact force.
 //
 // Scratch runs its physics at 30 Hz. We port the same per-frame factors as exact
 // 120 Hz exponential rates and scale the default "cobra" car's top speed to
@@ -69,9 +69,11 @@ export const CAR = Object.freeze({
   pixelScale: PIXELS_PER_METRE,
   // ---- Collision / barrier handling ----------------------------------------
   colliderHalf: [0.9, 2.0], // oriented car box half extents (x width, z length)
-  wallRestitution: 0.2, // DS6 reflects the normal component by -1.2 (bounce = 0.2)
+  wallRestitution: 0.62, // hard barrier rebound: reverse the normal component at 62%
   wallHitThreshold: 0.8, // m/s normal impact needed to count as a bump for game feedback
-  wallFrictionLoss: 1, // engine-speed multiplier = travel-direction dot product after impact
+  wallTangentialKeep: 0.86, // tangential velocity kept while scraping the barrier
+  wallFrictionLoss: 0.45, // max fraction of engine speed scrubbed by a heavy barrier hit
+  wallImpactRef: 28, // normal impact speed (m/s) that reaches the full engine scrub
   // ---- Rideable inner rails (sakura / christmas / whistle) ------------------
   railImpactSlow: 0.5, // up to 50% speed scrub on a hard rail hit
   railRideDrag: 0.35, // velocity drag per second while riding the rail
@@ -390,24 +392,22 @@ export class CarPhysics {
           wallImpact = Math.max(wallImpact, Math.abs(vn) * 1.15);
           car.wallSide = side;
         } else if (vn < 0) {
-          const oldVx = vx;
-          const oldVz = vz;
-          const oldSpeed = Math.hypot(oldVx, oldVz);
-          // Scratch: v += n * (v·n) * -1.2  -> normal component reverses with 0.2 bounce.
-          vx -= (1 + cfg.wallRestitution) * vn * nx;
-          vz -= (1 + cfg.wallRestitution) * vn * nz;
-          const newSpeed = Math.hypot(vx, vz);
-          let dot = oldSpeed > 1e-6 && newSpeed > 1e-6
-            ? (vx * oldVx + vz * oldVz) / (newSpeed * oldSpeed)
-            : 0;
-          if (dot < 0) dot = 0;
+          const impact = -vn;
+          // Hard, elastic rebound: keep most of the tangential scrape, reverse the
+          // normal component with strong restitution so the car is thrown clear
+          // of the barrier instead of clinging to it.
+          const tvx = vx - vn * nx;
+          const tvz = vz - vn * nz;
+          vx = tvx * cfg.wallTangentialKeep - cfg.wallRestitution * vn * nx;
+          vz = tvz * cfg.wallTangentialKeep - cfg.wallRestitution * vn * nz;
           if (cfg.wallFrictionLoss) {
-            // Scratch: speed = speed * dot product (travel direction before vs after).
-            const keep = 1 - cfg.wallFrictionLoss * (1 - dot);
-            E = keep <= 0 ? 0 : E * keep;
+            // Scrub engine speed by impact severity, but never stall the car dead
+            // on a hit (keeps drive available to pull away after the rebound).
+            const keep = 1 - cfg.wallFrictionLoss * clamp(impact / cfg.wallImpactRef, 0, 1);
+            E = E * Math.max(0.25, keep);
             this.engineSpeed = E;
           }
-          wallImpact = Math.abs(vn) * (1 + cfg.wallRestitution);
+          wallImpact = impact * (1 + cfg.wallRestitution);
           car.wallSide = side;
         }
       }
@@ -426,22 +426,17 @@ export class CarPhysics {
         this.z += nz * push;
         const vn = vx * nx + vz * nz;
         if (vn < 0) {
-          const oldVx = vx;
-          const oldVz = vz;
-          const oldSpeed = Math.hypot(oldVx, oldVz);
-          vx -= (1 + cfg.wallRestitution) * vn * nx;
-          vz -= (1 + cfg.wallRestitution) * vn * nz;
-          const newSpeed = Math.hypot(vx, vz);
-          let dot = oldSpeed > 1e-6 && newSpeed > 1e-6
-            ? (vx * oldVx + vz * oldVz) / (newSpeed * oldSpeed)
-            : 0;
-          if (dot < 0) dot = 0;
+          const impact = -vn;
+          const tvx = vx - vn * nx;
+          const tvz = vz - vn * nz;
+          vx = tvx * cfg.wallTangentialKeep - cfg.wallRestitution * vn * nx;
+          vz = tvz * cfg.wallTangentialKeep - cfg.wallRestitution * vn * nz;
           if (cfg.wallFrictionLoss) {
-            const keep = 1 - cfg.wallFrictionLoss * (1 - dot);
-            E = keep <= 0 ? 0 : E * keep;
+            const keep = 1 - cfg.wallFrictionLoss * clamp(impact / cfg.wallImpactRef, 0, 1);
+            E = E * Math.max(0.25, keep);
             this.engineSpeed = E;
           }
-          wallImpact = Math.max(wallImpact, Math.abs(vn) * (1 + cfg.wallRestitution));
+          wallImpact = Math.max(wallImpact, impact * (1 + cfg.wallRestitution));
           car.wallSide = 0;
         }
       }

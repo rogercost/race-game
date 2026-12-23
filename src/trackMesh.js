@@ -440,15 +440,24 @@ export function buildTrackMeshes(track, palette = null) {
     group.add(road);
   }
 
-  // Runoff on both sides of the asphalt (theme-colored shoulder).
+  // Runoff on both sides of the asphalt (theme-colored shoulder). Tracks whose
+  // elevated spans are bare bridge decks opt out of the floating sand ribbon.
+  const runoffFilter = track.def?.runoffOnlyGrounded
+    ? (i) => {
+      const j = (i + 1) % samples.length;
+      return (samples[i].y ?? 0) <= 0.55 && (samples[j].y ?? 0) <= 0.55;
+    }
+    : null;
   {
     const pos = [];
     const col = [];
     for (const side of [-1, 1]) {
       const latA = side * ROAD_HALF_WIDTH;
       const latB = side * (ROAD_HALF_WIDTH + SHOULDER_WIDTH + 0.05);
-      addRibbon(pos, col, samples, latA, latB, sandY, (i) =>
-        shade(i % 2 === 0 ? colors.runoffA : colors.runoffB, 0.95 + 0.07 * hash(i + side * 31)),
+      addRibbon(
+        pos, col, samples, latA, latB, sandY,
+        (i) => shade(i % 2 === 0 ? colors.runoffA : colors.runoffB, 0.95 + 0.07 * hash(i + side * 31)),
+        runoffFilter,
       );
     }
     const sand = buildGeometry(pos, col);
