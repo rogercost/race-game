@@ -13,6 +13,16 @@ const TRACK_IDS = new Set([
   'city',
   'farms',
   'airport',
+  'sakura',
+  'railway',
+  'cyberpunk',
+  'paris',
+  'autumn',
+  'beach',
+  'moon',
+  'rainy',
+  'aztec',
+  'christmas',
 ]);
 const MAX_ENTRIES = 10;
 const MAX_NAME_LENGTH = 16;

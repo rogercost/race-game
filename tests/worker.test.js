@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
+import { TRACKS } from '../src/tracks/index.js';
 
 class FakeStatement {
   constructor(db, sql, params = []) {
@@ -96,6 +97,22 @@ test('worker lists, submits, sorts and caps global leaderboard entries', async (
   assert.equal(entries[0].name, 'Driver 0');
   assert.equal(entries[0].time, 30);
   assert.equal(entries[9].time, 39);
+});
+
+test('worker accepts every registered track, including Drop 1 maps', async () => {
+  const db = new FakeD1();
+  for (const { id } of TRACKS) {
+    let res = await call(db, `/api/leaderboards/${id}`);
+    assert.equal(res.status, 200, `${id} list should be allowed`);
+    assert.deepEqual(await res.json(), { entries: [] });
+
+    res = await call(db, `/api/leaderboards/${id}`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Tester', time: 42 }),
+    });
+    assert.equal(res.status, 200, `${id} submit should be allowed`);
+    assert.equal(db.rows.get((await res.json()).entry.id).track_id, id);
+  }
 });
 
 test('worker returns rank and highlights entry, ignores invalid input', async () => {
