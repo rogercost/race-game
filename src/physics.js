@@ -69,16 +69,11 @@ export const CAR = Object.freeze({
   pixelScale: PIXELS_PER_METRE,
   // ---- Collision / barrier handling ----------------------------------------
   colliderHalf: [0.9, 2.0], // oriented car box half extents (x width, z length)
-  wallRestitution: 0.62, // hard barrier rebound: reverse the normal component at 62%
+  wallRestitution: 0.75, // hard barrier rebound: reverse the normal component at 75%
   wallHitThreshold: 0.8, // m/s normal impact needed to count as a bump for game feedback
-  wallTangentialKeep: 0.86, // tangential velocity kept while scraping the barrier
+  wallTangentialKeep: 0.8, // tangential velocity kept while scraping the barrier
   wallFrictionLoss: 0.45, // max fraction of engine speed scrubbed by a heavy barrier hit
   wallImpactRef: 28, // normal impact speed (m/s) that reaches the full engine scrub
-  // ---- Rideable inner rails (sakura / christmas / whistle) ------------------
-  railImpactSlow: 0.5, // up to 50% speed scrub on a hard rail hit
-  railRideDrag: 0.35, // velocity drag per second while riding the rail
-  railEngineDrag: 1.25, // engine-speed decay per second while riding (keeps speed capped)
-  railRideTurnRate: 7.5, // rad/s the rail steers the car toward its tangent
   // ---- Surfaces (added on top of DS6 for this game's runoff) ----------------
   offRoadGrip: 0.2, // extra velocity grip decay multiplier in the runoff (gentle)
   offRoadEngine: 0.8, // drive-force multiplier off the asphalt
@@ -354,7 +349,6 @@ export class CarPhysics {
       const margin = wallOffset - 0.05 - halfExtent;
       const lat = near.lateral;
       const side = lat >= 0 ? 1 : -1;
-      const rideRail = !!(track.railRide && track.hasInnerBarrierAt && track.hasInnerBarrierAt(near.s));
       if (Math.abs(lat) > margin) {
         // Inward barrier normal (back toward the track centerline).
         const nx = -side * near.nx;
@@ -364,34 +358,7 @@ export class CarPhysics {
         this.z += nz * push;
 
         const vn = vx * nx + vz * nz;
-        if (rideRail) {
-          // Rideable inner rail: no bounce. Lock the velocity onto the rail
-          // tangent, scrub speed hard, and let the rail steer the nose around
-          // the bend so leaning on it carries the car through the corner.
-          let vt = vx * near.tx + vz * near.tz;
-          if (Math.abs(vt) < 0.5) {
-            const fwdDot = Math.sin(this.heading) * near.tx + Math.cos(this.heading) * near.tz;
-            const dir0 = fwdDot >= 0 ? 1 : -1;
-            vt = Math.max(1.5, Math.hypot(vx, vz) * 0.35) * dir0;
-          }
-          const dir = vt >= 0 ? 1 : -1;
-          const ux = near.tx * dir;
-          const uz = near.tz * dir;
-          const impact = Math.max(0, -vn);
-          const impactKeep = 1 - cfg.railImpactSlow * clamp((impact - 0.6) / 16, 0, 1);
-          const along = Math.max(0, vt * dir) * impactKeep * Math.exp(-cfg.railRideDrag * dt);
-          vx = ux * along;
-          vz = uz * along;
-          E *= impactKeep * Math.exp(-cfg.railEngineDrag * dt);
-          this.engineSpeed = E;
-          const targetHeading = Math.atan2(ux, uz);
-          const dh = wrapAngle(targetHeading - this.heading);
-          const maxTurn = cfg.railRideTurnRate * dt;
-          this.heading = wrapAngle(this.heading + clamp(dh, -maxTurn, maxTurn));
-          this.omega *= Math.max(0, 1 - cfg.railRideTurnRate * dt * 0.6);
-          wallImpact = Math.max(wallImpact, Math.abs(vn) * 1.15);
-          car.wallSide = side;
-        } else if (vn < 0) {
+        if (vn < 0) {
           const impact = -vn;
           // Hard, elastic rebound: keep most of the tangential scrape, reverse the
           // normal component with strong restitution so the car is thrown clear

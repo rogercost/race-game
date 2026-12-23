@@ -35,7 +35,6 @@ export default {
   viaduct: false,
   railings: { offset: 6.55, ranges: [[95, 272]], edgeOffset: 6.1 },
   innerBarriersOnly: true,
-  railRide: true,
   // The timber trestle only carries the road deck, so skip the sandy shoulder
   // ribbon on raised spans instead of leaving it hanging in mid-air.
   runoffOnlyGrounded: true,

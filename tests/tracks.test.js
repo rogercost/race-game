@@ -67,16 +67,15 @@ test('Neon Fork has an equal-length branch fork and Pumpkin Hollow keeps the roa
   assert.equal(at.obstacles.length, 0, 'autumn keeps the road clear of obstacles');
 });
 
-test('only sakura/christmas/whistle keep elevated inner rails; everything else is grounded with normal barriers', () => {
+test('only sakura/christmas/whistle use road-edge barriers; everything else is grounded with normal barriers', () => {
   const innerOnly = new Set(['sakura', 'christmas', 'railway']);
   for (const def of TRACKS) {
     const track = new Track(def);
     if (innerOnly.has(def.id)) {
       assert.equal(track.innerBarriersOnly, true, `${def.id} uses inner barriers only`);
-      assert.equal(track.railRide, true, `${def.id} rails are rideable`);
       for (const s of [0, track.length * 0.25, track.length * 0.5, track.length * 0.75]) {
-        assert.ok(track.hasInnerBarrierAt(s), `${def.id} has an inner rail at s=${s.toFixed(0)}`);
-        assert.ok(track.barrierOffsetAt(s) < WALL_OFFSET - 3, `${def.id} collision uses the inner rail at s=${s.toFixed(0)}`);
+        assert.ok(track.hasInnerBarrierAt(s), `${def.id} has an inner barrier at s=${s.toFixed(0)}`);
+        assert.ok(track.barrierOffsetAt(s) < WALL_OFFSET - 3, `${def.id} collision uses the inner barrier at s=${s.toFixed(0)}`);
       }
     } else {
       assert.equal(def.elevation, undefined, `${def.id} stays on the ground`);

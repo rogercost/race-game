@@ -31,7 +31,6 @@ export default {
   seed: 20261221,
   controlPoints,
   innerBarriersOnly: true,
-  railRide: true,
   elevation: [[0, 0.5], [0.12, 3.2], [0.24, 0.8], [0.38, 4.0], [0.52, 6.4], [0.72, 6.8], [0.86, 2.4], [0.94, 0.5]],
   palette: {
     sky: '#f3cfe0',

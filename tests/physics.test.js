@@ -324,27 +324,59 @@ test('the drift-aware autopilot can lap every themed circuit cleanly', () => {
   }
 });
 
-test('rideable inner rails scrub speed and steer the car along the bend', () => {
-  const track = new Track(TRACK_BY_ID.christmas);
-  const s = 1005;
-  const pose = track.poseAt(s, 0);
-  const phys = new CarPhysics(track);
-  phys._placeAtPose(pose, s, s);
-  phys.car.trackIndex = Math.floor(s / track.ds);
-  phys.engineSpeed = 30;
-  phys.vx = Math.sin(pose.heading) * 30;
-  phys.vz = Math.cos(pose.heading) * 30;
-  phys.heading = pose.heading;
-  const offset = track.barrierOffsetAt(s);
-  let hits = 0, maxLat = 0;
-  run(phys, 2.0, { steer: -1, throttle: 0.5, brake: 0 }, (_i, hit) => {
-    if (hit > 0.1) hits++;
-    maxLat = Math.max(maxLat, Math.abs(phys.car.lateral));
-  });
-  assert.ok(hits > 10, `the car could ride the inner rail (${hits} contact frames)`);
-  assert.ok(maxLat > 3 && maxLat < offset + 0.5, `the rail keeps the car on the road (max lateral ${maxLat.toFixed(2)})`);
-  assert.ok(phys.car.speed < 20, `rail riding scrubs speed (${phys.car.speed.toFixed(1)} m/s)`);
-  const trackHeading = track.poseAt(phys.car.s, 0).heading;
-  const err = Math.abs(Math.atan2(Math.sin(phys.heading - trackHeading), Math.cos(phys.heading - trackHeading)));
-  assert.ok(err < 1.2, `the rail turns the car with the bend (heading error ${err.toFixed(2)} rad)`);
+test('inner road-edge barriers on sakura/christmas/whistle bounce like any other barrier', () => {
+  for (const id of ['sakura', 'christmas', 'railway']) {
+    const track = new Track(TRACK_BY_ID[id]);
+    const s = 700;
+    const pose = track.poseAt(s, 0);
+    const phys = new CarPhysics(track);
+    phys._placeAtPose(pose, s, s);
+    phys.car.trackIndex = Math.floor(s / track.ds);
+    const speed = 30;
+    const aim = pose.heading - 0.22; // angle toward a road-edge barrier
+    phys.heading = aim;
+    phys.engineSpeed = speed;
+    phys.vx = Math.sin(aim) * speed;
+    phys.vz = Math.cos(aim) * speed;
+
+    let hit = 0;
+    let contactLat = 0;
+    let contactSide = 0;
+    let preVx = 0, preVz = 0;
+    let hitFrame = -1;
+    for (let i = 0; i < 240; i++) {
+      preVx = phys.vx;
+      preVz = phys.vz;
+      const stepHit = phys.step(TIMESTEP, { throttle: 0.4, steer: 0, brake: 0 });
+      if (stepHit > CAR.wallHitThreshold) {
+        hit = stepHit;
+        hitFrame = i;
+        contactLat = Math.abs(phys.car.lateral);
+        contactSide = phys.car.wallSide;
+        break;
+      }
+    }
+    assert.ok(hitFrame >= 0, `${id} car reaches the inner barrier`);
+    assert.ok(hit > 2, `${id} barrier impact registers (${hit.toFixed(1)} m/s)`);
+    assert.notEqual(contactSide, 0, `${id} reports which side was hit`);
+
+    // The barrier must throw the car back inward (elastic normal rebound), not
+    // lock it onto the rail tangent and drag it along the bend.
+    const near = track.nearest(phys.x, phys.z);
+    const nx = -contactSide * near.nx;
+    const nz = -contactSide * near.nz;
+    const incoming = preVx * nx + preVz * nz;
+    const rebound = phys.vx * nx + phys.vz * nz;
+    assert.ok(incoming < -1, `${id} approaches the barrier (${incoming.toFixed(1)} m/s)`);
+    assert.ok(rebound > 0.5, `${id} rebounds inward off the barrier (${rebound.toFixed(1)} m/s)`);
+
+    // Neutral coasting after the hit carries the car away from the barrier
+    // instead of pinning it there.
+    run(phys, 0.3, { throttle: 0, steer: 0, brake: 0 });
+    assert.ok(
+      Math.abs(phys.car.lateral) < contactLat - 0.25,
+      `${id} car clears the barrier after bouncing (${Math.abs(phys.car.lateral).toFixed(2)} vs ${contactLat.toFixed(2)})`,
+    );
+    assert.ok(phys.car.speed > speed * 0.6, `${id} hit leaves usable speed (${phys.car.speed.toFixed(1)} m/s)`);
+  }
 });

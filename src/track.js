@@ -193,7 +193,6 @@ export class Track {
     this.obstacles = Array.isArray(def?.obstacles) ? def.obstacles : [];
     this.railings = def?.railings || null;
     this.innerBarriersOnly = !!def?.innerBarriersOnly;
-    this.railRide = !!def?.railRide;
     this.forkBranch = null;
     if (def?.fork) this._buildFork(def.fork);
   }
@@ -240,7 +239,7 @@ export class Track {
     const r = this.railings;
     const sm = ((s % this.length) + this.length) % this.length;
     if (this.innerBarriersOnly) {
-      // The three showcase circuits use road-edge inner rails for the whole lap.
+      // The three showcase circuits use road-edge inner barriers for the whole lap.
       if (r && Array.isArray(r.ranges)) {
         for (const [a, b] of r.ranges) {
           if (sm >= a && sm <= b) return false; // custom wooden fence is rendered there

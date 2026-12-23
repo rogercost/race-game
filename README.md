@@ -130,10 +130,11 @@ units in [`src/physics.js`](src/physics.js) — no external physics engine is ne
   DS6-style autopilot lap of Lighthouse Loop, a slightly smaller held-tap drift angle (~40–45°) and
   plenty of pull down the long straights. Reverse is capped separately at ~17 m/s (~62 km/h).
 - **Barriers bounce and scrub speed.** Each barrier line is tested against the coupe's oriented
-  footprint. On impact the normal velocity component is reflected with a 0.2 bounce (Scratch's
-  `-1.2` normal impulse) and the engine scalar is multiplied by the travel-direction dot product
-  before/after the hit, so glancing blows carry on while head-on hits stop the car. Impacts still feed
-  camera shake, sparks and the barrier thud sound.
+  footprint. On impact the normal velocity component rebounds with a strong 0.75 elastic bounce, the
+  tangential scrape keeps 80% of its speed, and the engine scalar is scrubbed by impact force (up to
+  45%), throwing the car clear instead of letting it glide along the wall. The road-edge barriers on
+  Sakura Ridge, Whistle Stop and Merry Christmas! use this same collision physics as every other
+  circuit. Impacts still feed camera shake, sparks and the barrier thud sound.
 - **Forgiving runoff on top of DS6.** Off the asphalt, grip decay rises gently (×1.2), drive keeps 80%
   force, the engine scalar is capped at 24 m/s (~86 km/h) and a light extra drag slows you while
   kicking up dust. Running wide costs time but stays driveable without a reset. Each theme labels and
