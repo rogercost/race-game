@@ -58,6 +58,7 @@ const PRIMARY_BUTTONS = {
   ghost: 'btn-ghost-race',
 };
 const DOUBLE_R_MS = 500;
+const FULLSCREEN_TOGGLE_SELECTOR = '[data-fullscreen-toggle]';
 
 export class Game {
   constructor(ctx) {
@@ -136,6 +137,7 @@ export class Game {
     this._applyTouchUi();
     this._applySettingsUi();
     this._applyMuteUi();
+    this._applyFullscreenUi();
     this._renderGarageUi();
     this._refreshMenu();
     this.syncCarVisual(0.016);
@@ -703,6 +705,13 @@ export class Game {
     $('btn-pause').addEventListener('click', () => this.togglePause());
     $('btn-mute').addEventListener('click', () => this.toggleMute());
 
+    // Mobile fullscreen toggle (browser UI hidden during play).
+    document.querySelectorAll(FULLSCREEN_TOGGLE_SELECTOR).forEach((btn) => {
+      btn.addEventListener('click', () => this.toggleFullscreen());
+    });
+    document.addEventListener('fullscreenchange', () => this._applyFullscreenUi());
+    document.addEventListener('webkitfullscreenchange', () => this._applyFullscreenUi());
+
     $('btn-resume').addEventListener('click', () => this.resume());
     $('btn-restart-pause').addEventListener('click', () => this.restartRun());
     $('btn-menu-pause').addEventListener('click', () => this.toMenu());
@@ -843,6 +852,90 @@ export class Game {
     this.audio.toggleMute();
     this._applyMuteUi();
     if (!this.audio.muted) this.audio.uiClick();
+  }
+
+  _fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  _isStandalone() {
+    try {
+      return (
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
+        window.navigator.standalone === true
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  _fullscreenSupported() {
+    const el = document.documentElement;
+    return !!(
+      document.fullscreenEnabled ||
+      document.webkitFullscreenEnabled ||
+      el.requestFullscreen ||
+      el.webkitRequestFullscreen
+    );
+  }
+
+  _applyFullscreenUi() {
+    const active = !!this._fullscreenElement();
+    const standalone = this._isStandalone();
+    document.body.classList.toggle('is-fullscreen', active);
+    document.body.classList.toggle('is-standalone', standalone);
+    document.querySelectorAll(FULLSCREEN_TOGGLE_SELECTOR).forEach((btn) => {
+      btn.setAttribute('aria-label', active ? 'Exit full screen' : 'Enter full screen');
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.title = active ? 'Exit full screen' : 'Full screen';
+    });
+  }
+
+  async _enterFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen) {
+        try {
+          await el.requestFullscreen({ navigationUI: 'hide' });
+        } catch {
+          await el.requestFullscreen();
+        }
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch {
+      // Blocked by browser policy or an embedded frame; point phone users to
+      // the Home Screen fallback instead of failing silently.
+      this._toast('Full screen unavailable — add to Home Screen for full screen.');
+    }
+    this._applyFullscreenUi();
+  }
+
+  _exitFullscreen() {
+    try {
+      if (document.exitFullscreen) {
+        const p = document.exitFullscreen();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch {
+      /* ignore */
+    }
+    this._applyFullscreenUi();
+  }
+
+  toggleFullscreen() {
+    this.audio.init();
+    this.audio.uiClick();
+    if (this._isStandalone()) return;
+    if (!this._fullscreenSupported()) {
+      this._toast('On iPhone, tap Share → Add to Home Screen for full screen.');
+      return;
+    }
+    if (this._fullscreenElement()) this._exitFullscreen();
+    else this._enterFullscreen();
   }
 
   _renderLeaderboard(listEl, entries, { highlightId = null, emptyText = '', source = 'menu' } = {}) {

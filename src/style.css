@@ -165,7 +165,7 @@ kbd {
 
 .timer-card {
   position: absolute;
-  top: 16px;
+  top: calc(16px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   padding: 9px 30px 11px;
@@ -242,8 +242,8 @@ kbd {
 
 .hud-left {
   position: absolute;
-  top: 20px;
-  left: 20px;
+  top: calc(20px + env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
   display: flex;
   gap: 8px;
 }
@@ -276,8 +276,8 @@ kbd {
 
 .hud-right {
   position: absolute;
-  top: 18px;
-  right: 20px;
+  top: calc(18px + env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
   display: flex;
   gap: 8px;
 }
@@ -342,7 +342,7 @@ body.is-muted #btn-mute {
 
 .offroad-pill {
   position: absolute;
-  top: 126px;
+  top: calc(126px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 20px;
@@ -363,8 +363,8 @@ body.is-muted #btn-mute {
 
 .minimap-card {
   position: absolute;
-  left: 20px;
-  bottom: 20px;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(20px, env(safe-area-inset-bottom));
   width: 148px;
   height: 148px;
   padding: 8px;
@@ -385,8 +385,8 @@ body.is-muted #btn-mute {
 
 .speedo-card {
   position: absolute;
-  right: 20px;
-  bottom: 20px;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
   width: 158px;
   padding: 12px 13px 11px;
   border-radius: 0;
@@ -591,7 +591,7 @@ body.touch-on .hud-left {
 }
 
 body.touch-on .timer-card {
-  top: 10px;
+  top: calc(10px + env(safe-area-inset-top));
   padding: 7px 18px 9px;
   min-width: 196px;
   border-radius: 0;
@@ -607,7 +607,7 @@ body.touch-on .timer-meta {
 }
 
 body.touch-on .hud-right {
-  top: 102px;
+  top: calc(102px + env(safe-area-inset-top));
   right: auto;
   left: 50%;
   transform: translateX(-50%);
@@ -625,7 +625,7 @@ body.touch-on .icon-btn svg {
 }
 
 body.touch-on .minimap-card {
-  top: 148px;
+  top: calc(148px + env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
   bottom: auto;
   width: 100px;
@@ -639,7 +639,7 @@ body.touch-on #minimap {
 }
 
 body.touch-on .speedo-card {
-  top: 150px;
+  top: calc(150px + env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   bottom: auto;
   width: 108px;
@@ -663,7 +663,7 @@ body.touch-on .speedo-unit {
 }
 
 body.touch-on .offroad-pill {
-  top: 258px;
+  top: calc(258px + env(safe-area-inset-top));
 }
 
 /* ==========================================================================
@@ -2007,7 +2007,7 @@ body.touch-on .offroad-pill {
 /* Phones in landscape: spread the HUD across the top corners. */
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch-on .timer-card {
-    top: 8px;
+    top: calc(8px + env(safe-area-inset-top));
     padding: 5px 14px 7px;
     min-width: 176px;
   }
@@ -2021,7 +2021,7 @@ body.touch-on .offroad-pill {
   }
 
   body.touch-on .hud-right {
-    top: 12px;
+    top: calc(12px + env(safe-area-inset-top));
     left: auto;
     right: max(118px, calc(env(safe-area-inset-right) + 106px));
     transform: none;
@@ -2034,7 +2034,7 @@ body.touch-on .offroad-pill {
   }
 
   body.touch-on .minimap-card {
-    top: 70px;
+    top: calc(70px + env(safe-area-inset-top));
     left: max(12px, env(safe-area-inset-left));
     width: 92px;
     height: 92px;
@@ -2046,7 +2046,7 @@ body.touch-on .offroad-pill {
   }
 
   body.touch-on .speedo-card {
-    top: 72px;
+    top: calc(72px + env(safe-area-inset-top));
     right: max(12px, env(safe-area-inset-right));
     width: 96px;
     padding: 6px 6px 7px;
@@ -2064,7 +2064,7 @@ body.touch-on .offroad-pill {
   }
 
   body.touch-on .offroad-pill {
-    top: 74px;
+    top: calc(74px + env(safe-area-inset-top));
   }
 
   body.touch-on .touch-btn {
@@ -3998,5 +3998,114 @@ body.touch-on .offroad-pill {
 
   .ghost-view-time-wrap strong {
     font-size: 22px;
+  }
+}
+
+/* ==========================================================================
+   Mobile fullscreen toggle
+   ========================================================================== */
+
+.fullscreen-toggle {
+  display: none;
+  flex: none;
+}
+
+.fullscreen-toggle .icon-fullscreen-exit,
+.fs-label-exit {
+  display: none;
+}
+
+body.is-fullscreen .fullscreen-toggle .icon-fullscreen-exit {
+  display: block;
+}
+
+body.is-fullscreen .fullscreen-toggle .icon-fullscreen-enter {
+  display: none;
+}
+
+body.is-fullscreen .fullscreen-toggle .fs-label-enter {
+  display: none;
+}
+
+body.is-fullscreen .fullscreen-toggle .fs-label-exit {
+  display: inline;
+}
+
+body.is-standalone .fullscreen-toggle {
+  display: none !important;
+}
+
+.home-fullscreen-btn {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  left: auto;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  height: 38px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+body.touch-on .home-fullscreen-btn {
+  width: max-content;
+}
+
+.home-fullscreen-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.home-fullscreen-btn .fs-label {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wizard-head .fullscreen-toggle {
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+}
+
+.wizard-head .fullscreen-toggle svg {
+  width: 19px;
+  height: 19px;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 760px) {
+  .fullscreen-toggle {
+    display: grid;
+  }
+
+  .home-fullscreen-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 760px) {
+  .tracks-panel .wizard-head .fullscreen-toggle,
+  .garage-panel .wizard-head .fullscreen-toggle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .tracks-panel .wizard-head .fullscreen-toggle svg,
+  .garage-panel .wizard-head .fullscreen-toggle svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .home-fullscreen-btn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 9.5px;
   }
 }

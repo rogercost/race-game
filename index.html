@@ -8,7 +8,13 @@
     />
     <meta name="theme-color" content="#8fd3ec" />
     <meta name="description" content="PolyDrift — a sunny, low-poly top-down time trial. Customizable garage cars, 18 themed circuits across two map packs, per-track ghosts and leaderboards." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PolyDrift" />
     <title>PolyDrift</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/bungee-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/chakra-petch-700.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/share-tech-mono-400.woff2" as="font" type="font/woff2" crossorigin />
@@ -68,6 +74,14 @@
               <path d="M15.5 9.5l4.8 5M20.3 9.5l-4.8 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
             </svg>
           </button>
+          <button id="btn-fullscreen-hud" class="icon-btn fullscreen-toggle" type="button" data-fullscreen-toggle aria-label="Enter full screen" title="Full screen">
+            <svg class="icon-fullscreen-enter" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/>
+            </svg>
+            <svg class="icon-fullscreen-exit" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/>
+            </svg>
+          </button>
         </div>
 
         <div class="minimap-card">
@@ -117,6 +131,16 @@
       <div id="screens">
         <!-- Home -->
         <section id="screen-menu" class="screen screen-home" aria-label="Main menu">
+          <button id="btn-fullscreen-home" class="icon-btn fullscreen-toggle home-fullscreen-btn" type="button" data-fullscreen-toggle aria-label="Enter full screen" title="Full screen">
+            <svg class="icon-fullscreen-enter" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/>
+            </svg>
+            <svg class="icon-fullscreen-exit" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/>
+            </svg>
+            <span class="fs-label fs-label-enter">Full Screen</span>
+            <span class="fs-label fs-label-exit">Exit Full Screen</span>
+          </button>
           <div class="home-layout">
             <div class="home-brand">
               <p class="home-kicker">Steven's</p>
@@ -155,6 +179,14 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <h2 class="wizard-title">Choose Track</h2>
+                <button id="btn-fullscreen-tracks" class="icon-btn fullscreen-toggle" type="button" data-fullscreen-toggle aria-label="Enter full screen" title="Full screen">
+                  <svg class="icon-fullscreen-enter" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/>
+                  </svg>
+                  <svg class="icon-fullscreen-exit" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/>
+                  </svg>
+                </button>
               </div>
 
               <div id="track-tabs" class="track-tabs" role="tablist" aria-label="Map packs">
@@ -217,6 +249,14 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <h2 class="wizard-title">Garage</h2>
+                <button id="btn-fullscreen-garage" class="icon-btn fullscreen-toggle" type="button" data-fullscreen-toggle aria-label="Enter full screen" title="Full screen">
+                  <svg class="icon-fullscreen-enter" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/>
+                  </svg>
+                  <svg class="icon-fullscreen-exit" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/>
+                  </svg>
+                </button>
               </div>
 
               <div class="garage-section garage-name-section">
@@ -291,6 +331,14 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <h2 class="wizard-title">Options</h2>
+                <button id="btn-fullscreen-options" class="icon-btn fullscreen-toggle" type="button" data-fullscreen-toggle aria-label="Enter full screen" title="Full screen">
+                  <svg class="icon-fullscreen-enter" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/>
+                  </svg>
+                  <svg class="icon-fullscreen-exit" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/>
+                  </svg>
+                </button>
               </div>
 
               <div class="options-body">
@@ -358,6 +406,14 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <h2 class="wizard-title">Settings</h2>
+                <button id="btn-fullscreen-settings" class="icon-btn fullscreen-toggle" type="button" data-fullscreen-toggle aria-label="Enter full screen" title="Full screen">
+                  <svg class="icon-fullscreen-enter" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" fill="currentColor"/>
+                  </svg>
+                  <svg class="icon-fullscreen-exit" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" fill="currentColor"/>
+                  </svg>
+                </button>
               </div>
 
               <div class="settings-list">
