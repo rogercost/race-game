@@ -136,9 +136,11 @@ units in [`src/physics.js`](src/physics.js) — no external physics engine is ne
 - **Barriers bounce and scrub speed.** Each barrier line is tested against the coupe's oriented
   footprint. On impact the normal velocity component rebounds with a strong 0.75 elastic bounce, the
   tangential scrape keeps 80% of its speed, and the engine scalar is scrubbed by impact force (up to
-  45%), throwing the car clear instead of letting it glide along the wall. The road-edge barriers on
-  Sakura Ridge, Whistle Stop and Merry Christmas! use this same collision physics as every other
-  circuit. Impacts still feed camera shake, sparks and the barrier thud sound.
+  45%), throwing the car clear instead of letting it glide along the wall. The road-edge railings on
+  Sakura Ridge and Whistle Stop are extra-bouncy: 1.1 restitution, a minimum outward kick on light
+  contact, 94% tangential-speed retention and gentler engine scrub, so the car rebounds cleanly and
+  never pins or grinds against the rail. Merry Christmas! road-edge barriers use the standard
+  collision physics. Impacts still feed camera shake, sparks and the barrier thud sound.
 - **Forgiving runoff on top of DS6.** Off the asphalt, grip decay rises gently (×1.2), drive keeps 80%
   force, the engine scalar is capped at 24 m/s (~86 km/h) and a light extra drag slows you while
   kicking up dust. Running wide costs time but stays driveable without a reset. Each theme labels and
@@ -197,8 +199,10 @@ is framed beside the menu card.
   portrait and landscape, scrollable menu/leaderboard layout.
 - Procedural WebAudio: engine hum pitched to speed and throttle, layered tire squeal/scrub driven by slip
   and speed (noise-excited tread resonances, rubber grind, abrasion hiss, chaotic flutter and onset
-  chirps), runoff rumble, wind, ocean ambience, countdown beeps, finish chime, barrier thud, and a
-  generated chill synth / lo-fi music loop. No audio files are loaded.
+  chirps), runoff rumble, wind, ocean ambience, countdown beeps, finish chime, barrier thud, and music.
+  Menus keep the original chill synth / lo-fi loop; every circuit has its own original, driving race
+  theme (18 procedural themes built from a shared voice kit — leads, brass, plucks, pads, bass, drums,
+  noise FX — with per-theme tempo, step grid, swing, key/chords and filter). No audio files are loaded.
 
 ## Project structure
 
@@ -246,7 +250,14 @@ src/
   camera.js           Rotating chase camera, themed menu framing, garage showroom turntable, speed zoom, impact shake
   effects.js          Skid-mark ring buffer, low-poly smoke and runoff/dust particle pools
   ghost.js            Per-track localStorage saves, LapRecorder (20 Hz), GhostPlayer, commitRun(), ghost compaction
-  audio.js            Procedural WebAudio synths, SFX, music sequencer, mute handling
+  audio.js            Procedural WebAudio synths, SFX, theme switching/music sequencer, mute handling
+  music/
+    kit.js            Shared procedural WebAudio voice kit: pads, keys, plucks, leads, brass, bass,
+                      drums, percussion, noise bursts, risers and sparkles
+    index.js          Theme registry, MENU_THEME and getTrackTheme(trackId)
+    menu.js           Original chill synth / lo-fi menu loop (76 BPM)
+    <trackId>.js      18 per-circuit race themes matching src/tracks/<id>.js
+    COMPOSING.md      Theme module contract, voice cheat-sheet, mix levels and arrangement guide
   input.js            Keyboard + multi-touch pointer controls
   hud.js              DOM HUD updates, formatting, themed rotating minimap canvas renderer
   style.css           Blocky polygonal UI theme (Bungee / Chakra Petch / Share Tech Mono), track picker, leaderboards, HUD, screens, touch layouts
@@ -259,6 +270,7 @@ tools/
   sim-lap.mjs         Drift-aware autopilot lap simulation on the DS6 car (optional track id)
   design-track.mjs    Straight-and-arc circuit generator with SVG preview for authoring tracks
   check-tracks.mjs    Audits every registered track (geometry, world build, optional autopilot lap)
+  check-music.mjs     Offline smoke-check of procedural themes (contract, timing, gains, loop length)
   qa/                 Optional browser QA scripts for playwright-cli (manual run, not part of npm test)
 DESIGN.md             Design brief + revision notes agreed during the interview & playtests
 ```
@@ -298,6 +310,12 @@ session and never throws.
   `createRock`, `createGableBuilding`, `onUpdate`, etc.) and keep scenery clear of the track corridor
   (`kit.MIN_FROM_TRACK`). Register new tracks in `src/tracks/index.js` and run
   `node tools/check-tracks.mjs --sim`.
+- **Music & themes:** menus play the chill loop in `src/music/menu.js`; each race plays its circuit's
+  theme from `src/music/<trackId>.js` (selected via `Game._loadTrack` → `AudioEngine.setTrack`). Themes
+  only use the procedural voices in `src/music/kit.js` and export `{ id, name, bpm, stepsPerBar, bars,
+  swing?, filterHz?, schedule(kit, step, time, info) }` — see `src/music/COMPOSING.md` for the full
+  contract, voice cheat-sheet and mix levels. Check themes offline with `node tools/check-music.mjs
+  <trackId>` or `--all`; register new track themes in `src/music/index.js`.
 - **Camera:** `ChaseCamera.follow` in `src/camera.js` controls height, distance behind, look-ahead,
   FOV and their speed scaling; per-track `camera: { menuFocus, menuRadius, menuHeight }` frames the
   menu preview.

@@ -1,39 +1,16 @@
 // Procedural WebAudio: engine, tires, sand, wind, ocean ambience, UI/world SFX
-// and a generated chill synth / lo-fi music loop. No audio files.
+// and a step-sequenced generated soundtrack. No audio files.
+// Menus play a chill synth / lo-fi loop; every circuit has its own driving theme
+// from src/music/<trackId>.js, selected automatically when a race starts.
 
 import { CAR, hardTurnAmount } from './physics.js';
-
-const STEP_DUR = 60 / 76 / 2; // 8th note at 76 BPM
-const SWING = 0.052;
-const STEPS_PER_BAR = 8;
-const BARS = 8;
-const TOTAL_STEPS = STEPS_PER_BAR * BARS;
-
-const CHORDS = [
-  { root: 38, pad: [50, 57, 61, 64] }, // Dmaj9
-  { root: 35, pad: [47, 54, 57, 61] }, // Bm9
-  { root: 43, pad: [43, 50, 54, 57] }, // Gmaj9
-  { root: 45, pad: [45, 52, 61, 66] }, // A6/9
-  { root: 38, pad: [50, 57, 61, 64] }, // Dmaj9
-  { root: 35, pad: [47, 54, 57, 61] }, // Bm9
-  { root: 40, pad: [52, 55, 62, 66] }, // Em9
-  { root: 45, pad: [45, 52, 57, 62] }, // A9
-];
-
-// Sparse electric-piano pattern per bar: index into [pad0..pad3, pad0+12, pad1+12]
-const KEY_PATTERNS = [
-  [1, null, 2, 3, null, 2, 4, null],
-  [0, null, 3, 2, null, 4, 2, null],
-  [1, null, 2, 3, null, 4, 2, null],
-  [0, null, 2, 3, null, 2, 5, null],
-];
+import { MusicKit } from './music/kit.js';
+import { MENU_THEME, getTrackTheme } from './music/index.js';
 
 const SFX_VOLUME_KEY = 'coastal-hotlap-sfx-volume';
 const MUSIC_VOLUME_KEY = 'coastal-hotlap-music-volume';
 const DEFAULT_SFX_VOLUME = 0.8;
 const DEFAULT_MUSIC_VOLUME = 0.8;
-
-const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -94,6 +71,13 @@ export class AudioEngine {
     this.musicTimer = null;
     this.nextStep = 0;
     this.stepIndex = 0;
+    this.stepDur = 0.125;
+    this.bpm = 120;
+    this.trackId = 'original';
+    this.activeTheme = null;
+    this.kit = null;
+    this.themeBus = null;
+    this._themeWarned = false;
     this.musicLevel = 0.5;
     this._lastMusicTarget = 0.5;
   }
@@ -248,8 +232,9 @@ export class AudioEngine {
     this.wind = this._noiseLoop('bandpass', 520, 0.55, 0.0, this.sfx);
 
     // --- Music scheduler ---------------------------------------------------
-    this.nextStep = ctx.currentTime + 0.15;
     this.stepIndex = 0;
+    this.nextStep = ctx.currentTime + 0.2;
+    this._activateTheme(MENU_THEME, true);
     if (this.musicTimer) clearInterval(this.musicTimer);
     this.musicTimer = setInterval(() => this._scheduleMusic(), 55);
   }
@@ -454,156 +439,97 @@ export class AudioEngine {
   // Music
   // -------------------------------------------------------------------------
 
+  /** Select the circuit whose theme plays when a race starts. */
+  setTrack(trackId) {
+    if (!trackId || trackId === this.trackId) return;
+    this.trackId = trackId;
+    if (this.ready && this.activeTheme && this.activeTheme.id !== 'menu') {
+      this._activateTheme(getTrackTheme(this.trackId));
+    }
+  }
+
+  /** Swap the active theme on a fresh bus so the previous loop fades out cleanly. */
+  _activateTheme(theme, immediate = false) {
+    if (!this.ctx || !theme || !this.musicGain) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const prevBus = this.themeBus;
+    if (prevBus) {
+      try {
+        prevBus.gain.cancelScheduledValues(now);
+        prevBus.gain.setValueAtTime(Math.max(0.0001, prevBus.gain.value), now);
+        prevBus.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      } catch { /* ignore */ }
+      setTimeout(() => {
+        try { prevBus.disconnect(); } catch { /* ignore */ }
+      }, 1600);
+    }
+    const bus = ctx.createGain();
+    const trim = clamp(Number.isFinite(theme.volume) ? theme.volume : 1, 0.2, 1.5);
+    bus.gain.value = 0.0001;
+    bus.connect(this.musicGain);
+    if (immediate) {
+      bus.gain.setValueAtTime(trim, now);
+    } else {
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.linearRampToValueAtTime(trim, now + 0.28);
+    }
+    const filterTarget = clamp(Number.isFinite(theme.filterHz) ? theme.filterHz : 4800, 800, 16000);
+    if (this.filter) this.filter.frequency.setTargetAtTime(filterTarget, now, 0.12);
+    this.themeBus = bus;
+    this.activeTheme = theme;
+    this.kit = new MusicKit(ctx, this.noise, bus);
+    this.bpm = clamp(Number(theme.bpm) || 120, 50, 200);
+    const stepsPerBar = Math.max(1, Math.round(Number(theme.stepsPerBar) || 16));
+    this.stepDur = 240 / (this.bpm * stepsPerBar);
+    this.stepIndex = 0;
+    this.nextStep = now + (immediate ? 0.15 : 0.12);
+    this._themeWarned = false;
+  }
+
   _scheduleMusic() {
     const ctx = this.ctx;
-    if (!this.ready || !ctx || ctx.state !== 'running') return;
-    const horizon = ctx.currentTime + 0.22;
+    const theme = this.activeTheme;
+    if (!this.ready || !ctx || ctx.state !== 'running' || !theme || !this.kit) return;
+    const now = ctx.currentTime;
+    const horizon = now + 0.22;
     // If we fell far behind (tab hidden etc.), jump back to now.
-    if (this.nextStep < ctx.currentTime - 0.5) this.nextStep = ctx.currentTime + 0.06;
+    if (this.nextStep < now - 0.5) this.nextStep = now + 0.06;
+    const stepDur = this.stepDur;
+    const stepsPerBar = Math.max(1, Math.round(Number(theme.stepsPerBar) || 16));
+    const bars = Math.max(1, Math.round(Number(theme.bars) || 8));
+    const totalSteps = stepsPerBar * bars;
+    const swing = clamp(Number(theme.swing) || 0, 0, 0.5);
     let guard = 0;
-    while (this.nextStep < horizon && guard < 12) {
-      this._scheduleStep(this.stepIndex, this.nextStep);
-      this.nextStep += STEP_DUR;
-      this.stepIndex = (this.stepIndex + 1) % TOTAL_STEPS;
+    while (this.nextStep < horizon && guard < 16) {
+      const step = this.stepIndex % totalSteps;
+      const bar = Math.floor(step / stepsPerBar);
+      const local = step % stepsPerBar;
+      const t = this.nextStep + (step % 2 === 1 ? swing * stepDur : 0);
+      try {
+        theme.schedule(this.kit, step, t, {
+          step,
+          local,
+          bar,
+          bars,
+          stepsPerBar,
+          stepDur,
+          bpm: this.bpm,
+          swing,
+        });
+      } catch (err) {
+        if (!this._themeWarned) {
+          this._themeWarned = true;
+          console.warn(`[music] theme "${theme.id}" failed at step ${step}`, err);
+        }
+      }
+      this.nextStep += stepDur;
+      this.stepIndex = (this.stepIndex + 1) % totalSteps;
       guard++;
     }
   }
 
-  _scheduleStep(stepIndex, baseTime) {
-    const bar = Math.floor(stepIndex / STEPS_PER_BAR);
-    const s = stepIndex % STEPS_PER_BAR;
-    const chord = CHORDS[bar];
-    const t = baseTime + (s % 2 === 1 ? SWING : 0);
-
-    if (s === 0) {
-      this._playPad(t, STEP_DUR * STEPS_PER_BAR, chord.pad);
-      // little lift / swell on the first bar of the progression
-      if (bar === 0) this._playSparkle(t + 0.05, [74, 78, 81, 85]);
-    }
-
-    // Bass: root on beat 1 and 3, fifth pickup near the end of the bar.
-    if (s === 0) this._playBass(t, chord.root, 1.25, 0.17);
-    if (s === 4) this._playBass(t, chord.root, 0.75, 0.13);
-    if (s === 6) this._playBass(t, chord.root + 7, 0.35, 0.085);
-    if (s === 7 && bar % 2 === 1) this._playBass(t, chord.root + 12, 0.22, 0.06);
-
-    // Keys
-    const pat = KEY_PATTERNS[bar % KEY_PATTERNS.length];
-    const idx = pat[s];
-    if (idx !== null && idx !== undefined) {
-      const ext = [chord.pad[0], chord.pad[1], chord.pad[2], chord.pad[3], chord.pad[0] + 12, chord.pad[1] + 12];
-      const note = ext[idx % ext.length] + 12; // lift slightly for presence
-      const vel = s === 0 || s === 4 ? 0.085 : 0.062;
-      this._playKey(t, note, vel, 1.1);
-    }
-
-    // Drums
-    if (s === 0 || s === 4) this._playKick(t, s === 0 ? 0.21 : 0.17);
-    if (s === 7 && bar % 2 === 1) this._playKick(t, 0.085);
-    if (s === 2 || s === 6) this._playSnare(t, 0.052);
-    const hatGain = s % 2 === 0 ? 0.026 : 0.015;
-    this._playHat(t, hatGain, 0.035);
-    if (s === 7) this._playHat(t, 0.022, 0.16);
-  }
-
-  _playPad(t, dur, notes) {
-    const ctx = this.ctx;
-    const out = ctx.createGain();
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.linearRampToValueAtTime(0.1, t + 0.9);
-    out.gain.setValueAtTime(0.1, t + dur - 0.2);
-    out.gain.linearRampToValueAtTime(0.0001, t + dur + 1.1);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 950;
-    lp.Q.value = 0.5;
-    lp.connect(out).connect(this.musicGain);
-    const end = t + dur + 1.2;
-    for (const m of notes) {
-      for (const [type, detune, amp] of [['triangle', -5, 0.52], ['sine', 6, 0.48]]) {
-        const osc = ctx.createOscillator();
-        osc.type = type;
-        osc.frequency.value = midiToFreq(m);
-        osc.detune.value = detune;
-        const g = ctx.createGain();
-        g.gain.value = amp;
-        osc.connect(g).connect(lp);
-        osc.start(t);
-        osc.stop(end);
-      }
-    }
-  }
-
-  _playKey(t, midi, gain, dur) {
-    const ctx = this.ctx;
-    const f = midiToFreq(midi);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 2100;
-    lp.connect(env).connect(this.musicGain);
-    const o1 = ctx.createOscillator();
-    o1.type = 'sine';
-    o1.frequency.value = f;
-    o1.connect(lp);
-    const o2 = ctx.createOscillator();
-    o2.type = 'triangle';
-    o2.frequency.value = f * 2;
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.16;
-    o2.connect(g2).connect(lp);
-    o1.start(t);
-    o2.start(t);
-    o1.stop(t + dur + 0.05);
-    o2.stop(t + dur + 0.05);
-  }
-
-  _playBass(t, midi, dur, gain) {
-    const ctx = this.ctx;
-    // Chord roots are already written in the bass register (MIDI 35–45 ≈ 62–110 Hz).
-    const f = midiToFreq(midi);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.03);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 280;
-    lp.connect(env).connect(this.musicGain);
-    const o1 = ctx.createOscillator();
-    o1.type = 'sine';
-    o1.frequency.value = f;
-    const o2 = ctx.createOscillator();
-    o2.type = 'triangle';
-    o2.frequency.value = f * 2;
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.24;
-    o1.connect(lp);
-    o2.connect(g2).connect(lp);
-    o1.start(t);
-    o2.start(t);
-    o1.stop(t + dur + 0.05);
-    o2.stop(t + dur + 0.05);
-  }
-
-  _playKick(t, gain) {
-    const ctx = this.ctx;
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(128, t);
-    osc.frequency.exponentialRampToValueAtTime(46, t + 0.13);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain, t + 0.006);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-    osc.connect(env).connect(this.musicGain);
-    osc.start(t);
-    osc.stop(t + 0.34);
-  }
-
+  /** Filtered noise burst used by collision SFX. */
   _noiseBurst(t, type, freq, q, gain, decay, destination = this.musicGain) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
@@ -621,43 +547,6 @@ export class AudioEngine {
     src.connect(filter).connect(env).connect(destination);
     src.start(t, offset);
     src.stop(t + decay + 0.04);
-  }
-
-  _playSnare(t, gain) {
-    this._noiseBurst(t, 'bandpass', 1750, 0.9, gain, 0.13);
-    const ctx = this.ctx;
-    const osc = ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(190, t);
-    osc.frequency.exponentialRampToValueAtTime(120, t + 0.08);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(gain * 0.55, t + 0.004);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-    osc.connect(env).connect(this.musicGain);
-    osc.start(t);
-    osc.stop(t + 0.12);
-  }
-
-  _playHat(t, gain, decay) {
-    this._noiseBurst(t, 'highpass', 6800, 0.7, gain, decay);
-  }
-
-  _playSparkle(t, notes) {
-    const ctx = this.ctx;
-    notes.forEach((m, i) => {
-      const t0 = t + i * 0.075;
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = midiToFreq(m);
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(0.035, t0 + 0.02);
-      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
-      osc.connect(env).connect(this.musicGain);
-      osc.start(t0);
-      osc.stop(t0 + 1.5);
-    });
   }
 
   // -------------------------------------------------------------------------
@@ -734,6 +623,10 @@ export class AudioEngine {
     if (!this.ready) return;
     const ctx = this.ctx;
     if (ctx.state === 'suspended') return;
+
+    // Menu screens keep the chill loop; races/replays use the circuit's theme.
+    const wantedTheme = state === 'menu' ? MENU_THEME : getTrackTheme(this.trackId);
+    if (this.activeTheme !== wantedTheme) this._activateTheme(wantedTheme);
 
     let musicTarget = 0.72;
     let engineTarget = 0;

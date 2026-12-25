@@ -193,6 +193,7 @@ export class Game {
     this.save = loadSave(def.id);
     this._applyTheme(def);
     if (this.effects) this.effects.setTrack(def);
+    if (this.audio) this.audio.setTrack(def.id);
   }
 
   _applyTheme(def) {
