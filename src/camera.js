@@ -335,7 +335,11 @@ export class ChaseCamera {
     const focus = narrow ? this.menuFocusNarrow : this.menuFocus;
     const tx = focus.x;
     const tz = focus.z;
-    const pull = clamp(1.45 / aspect, 1, 1.9);
+    // On phone portrait the chooser is a bottom sheet, so frame the rotating map
+    // in the open strip above it instead of behind the panel.
+    const stacked = narrow && typeof window !== 'undefined' && window.innerWidth <= 760;
+    const mobileShift = stacked ? this.menuShift : 0;
+    const pull = clamp(1.45 / aspect, 1, 1.9) * (1 + 0.26 * mobileShift);
     const a = this.menuAngle + Math.sin(this.menuTime * 0.05) * 0.2 + this.menuTime * 0.012;
     const radius = this.menuRadius * pull;
     const height = this.menuHeight * pull;
@@ -344,12 +348,33 @@ export class ChaseCamera {
     const dist = Math.hypot(radius, height);
     const tanH = Math.tan((38 * Math.PI) / 360) * aspect;
     const shift = narrow ? 0 : 0.12 * this.menuShift * dist * tanH;
-    const lookX = tx + Math.cos(a) * shift;
-    const lookZ = tz - Math.sin(a) * shift;
-    this.menuLook = { x: lookX, y: 0, z: lookZ };
+    let lookX = tx + Math.cos(a) * shift;
+    let lookY = 0;
+    let lookZ = tz - Math.sin(a) * shift;
+    if (mobileShift > 0.001) {
+      const vx = lookX - (tx + Math.sin(a) * radius);
+      const vy = lookY - height;
+      const vz = lookZ - (tz + Math.cos(a) * radius);
+      const vLen = Math.hypot(vx, vy, vz) || 1;
+      const fx = vx / vLen;
+      const fy = vy / vLen;
+      const fz = vz / vLen;
+      const rLen = Math.hypot(fx, fz) || 1;
+      const rx = -fz / rLen;
+      const rz = fx / rLen;
+      const ux = -rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy;
+      const visibleH = 2 * vLen * Math.tan((38 * Math.PI) / 360);
+      const slide = visibleH * 0.29 * mobileShift;
+      lookX -= ux * slide;
+      lookY -= uy * slide;
+      lookZ -= uz * slide;
+    }
+    this.menuLook = { x: lookX, y: lookY, z: lookZ };
     cam.up.set(0, 1, 0);
     cam.position.set(tx + Math.sin(a) * radius, height, tz + Math.cos(a) * radius);
-    cam.lookAt(lookX, 0, lookZ);
+    cam.lookAt(lookX, lookY, lookZ);
     if (Math.abs(cam.fov - 38) > 0.01) {
       cam.fov = 38;
       cam.updateProjectionMatrix();
