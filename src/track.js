@@ -193,6 +193,7 @@ export class Track {
     this.obstacles = Array.isArray(def?.obstacles) ? def.obstacles : [];
     this.railings = def?.railings || null;
     this.innerBarriersOnly = !!def?.innerBarriersOnly;
+    this.bouncyRailings = !!def?.bouncyRailings;
     this.forkBranch = null;
     if (def?.fork) this._buildFork(def.fork);
   }

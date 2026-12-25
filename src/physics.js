@@ -74,6 +74,13 @@ export const CAR = Object.freeze({
   wallTangentialKeep: 0.8, // tangential velocity kept while scraping the barrier
   wallFrictionLoss: 0.45, // max fraction of engine speed scrubbed by a heavy barrier hit
   wallImpactRef: 28, // normal impact speed (m/s) that reaches the full engine scrub
+  // ---- Bouncy road-edge railings (sakura / whistle) -------------------------
+  railRestitution: 1.1, // springier rebound than standard barriers (>1 adds kick)
+  railMinBounce: 2.4, // m/s minimum outward speed so light contact never sticks
+  railTangentialKeep: 0.94, // preserve most scrape speed instead of grinding to a halt
+  railFrictionLoss: 0.25, // gentler engine scrub on heavy railing impacts
+  railContactScrub: 0.1, // impact speed (m/s) below which scrape friction is skipped
+  railSkin: 0.03, // extra separation so the car is not re-pinned on the next step
   // ---- Surfaces (added on top of DS6 for this game's runoff) ----------------
   offRoadGrip: 0.2, // extra velocity grip decay multiplier in the runoff (gentle)
   offRoadEngine: 0.8, // drive-force multiplier off the asphalt
@@ -346,7 +353,8 @@ export class CarPhysics {
       const relFwd = Math.abs(fx * near.nx + fz * near.nz);
       const halfExtent = cfg.colliderHalf[0] * relRight + cfg.colliderHalf[1] * relFwd;
       const wallOffset = track.barrierOffsetAt ? track.barrierOffsetAt(near.s) : WALL_OFFSET;
-      const margin = wallOffset - 0.05 - halfExtent;
+      const bouncyRail = !!(track.bouncyRailings && track.hasInnerBarrierAt && track.hasInnerBarrierAt(near.s));
+      const margin = wallOffset - 0.05 - halfExtent - (bouncyRail ? cfg.railSkin : 0);
       const lat = near.lateral;
       const side = lat >= 0 ? 1 : -1;
       if (Math.abs(lat) > margin) {
@@ -360,21 +368,31 @@ export class CarPhysics {
         const vn = vx * nx + vz * nz;
         if (vn < 0) {
           const impact = -vn;
-          // Hard, elastic rebound: keep most of the tangential scrape, reverse the
-          // normal component with strong restitution so the car is thrown clear
-          // of the barrier instead of clinging to it.
+          const restitution = bouncyRail ? cfg.railRestitution : cfg.wallRestitution;
+          // Bouncy road-edge railings never let a light press pin the car: skip
+          // scrape friction on grazing contact, keep more tangential speed, and
+          // guarantee a minimum outward kick plus stronger restitution.
+          const scrapeK = bouncyRail
+            ? clamp(impact / Math.max(cfg.railContactScrub, 1e-6), 0, 1)
+            : 1;
+          const tangentialKeep = bouncyRail
+            ? 1 - (1 - cfg.railTangentialKeep) * scrapeK
+            : cfg.wallTangentialKeep;
           const tvx = vx - vn * nx;
           const tvz = vz - vn * nz;
-          vx = tvx * cfg.wallTangentialKeep - cfg.wallRestitution * vn * nx;
-          vz = tvz * cfg.wallTangentialKeep - cfg.wallRestitution * vn * nz;
-          if (cfg.wallFrictionLoss) {
+          let rebound = restitution * impact;
+          if (bouncyRail) rebound = Math.max(rebound, cfg.railMinBounce);
+          vx = tvx * tangentialKeep + rebound * nx;
+          vz = tvz * tangentialKeep + rebound * nz;
+          const frictionLoss = bouncyRail ? cfg.railFrictionLoss : cfg.wallFrictionLoss;
+          if (frictionLoss) {
             // Scrub engine speed by impact severity, but never stall the car dead
             // on a hit (keeps drive available to pull away after the rebound).
-            const keep = 1 - cfg.wallFrictionLoss * clamp(impact / cfg.wallImpactRef, 0, 1);
+            const keep = 1 - frictionLoss * clamp(impact / cfg.wallImpactRef, 0, 1);
             E = E * Math.max(0.25, keep);
             this.engineSpeed = E;
           }
-          wallImpact = impact * (1 + cfg.wallRestitution);
+          wallImpact = impact * (1 + restitution);
           car.wallSide = side;
         }
       }

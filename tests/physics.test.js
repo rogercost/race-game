@@ -324,6 +324,70 @@ test('the drift-aware autopilot can lap every themed circuit cleanly', () => {
   }
 });
 
+test('sakura and whistle road-edge railings bounce harder and never pin the car', () => {
+  for (const id of ['sakura', 'railway']) {
+    const track = new Track(TRACK_BY_ID[id]);
+    assert.equal(track.bouncyRailings, true, `${id} opts into bouncy road-edge railings`);
+
+    // A solid hit rebounds with more normal speed than it arrived with (>1 restitution).
+    const s = 700;
+    const pose = track.poseAt(s, 0);
+    const phys = new CarPhysics(track);
+    phys._placeAtPose(pose, s, s);
+    phys.car.trackIndex = Math.floor(s / track.ds);
+    const speed = 30;
+    const aim = pose.heading - 0.5;
+    phys.heading = aim;
+    phys.engineSpeed = speed;
+    phys.vx = Math.sin(aim) * speed;
+    phys.vz = Math.cos(aim) * speed;
+    let preVx = 0, preVz = 0, hit = 0;
+    for (let i = 0; i < 300; i++) {
+      preVx = phys.vx;
+      preVz = phys.vz;
+      const stepHit = phys.step(TIMESTEP, { throttle: 0.4, steer: 0, brake: 0 });
+      if (stepHit > CAR.wallHitThreshold) { hit = stepHit; break; }
+    }
+    assert.ok(hit > 2, `${id} railing impact registers`);
+    const near = track.nearest(phys.x, phys.z);
+    const side = phys.car.wallSide;
+    const nx = -side * near.nx;
+    const nz = -side * near.nz;
+    const incoming = -(preVx * nx + preVz * nz);
+    const rebound = phys.vx * nx + phys.vz * nz;
+    assert.ok(incoming > 1, `${id} approaches railing (${incoming.toFixed(1)} m/s)`);
+    assert.ok(rebound > incoming * 0.95, `${id} springs back harder than it hit (${rebound.toFixed(1)} vs ${incoming.toFixed(1)} m/s)`);
+
+    // Pressing throttle and steering into the railing must not grind the car to a
+    // halt or trigger contact on back-to-back frames.
+    const pin = new CarPhysics(track);
+    pin._placeAtPose(pose, s, s);
+    pin.car.trackIndex = Math.floor(s / track.ds);
+    const pinAim = pose.heading - 0.4;
+    pin.heading = pinAim;
+    pin.engineSpeed = speed;
+    pin.vx = Math.sin(pinAim) * speed;
+    pin.vz = Math.cos(pinAim) * speed;
+    let contactStreak = 0;
+    let longestStreak = 0;
+    for (let i = 0; i < 600; i++) {
+      const stepHit = pin.step(TIMESTEP, { throttle: 1, steer: 0.5, brake: 0 });
+      if (stepHit > 0.01) {
+        contactStreak++;
+        longestStreak = Math.max(longestStreak, contactStreak);
+      } else {
+        contactStreak = 0;
+      }
+    }
+    assert.ok(longestStreak <= 2, `${id} railing never pins the car across consecutive frames (${longestStreak})`);
+    assert.ok(pin.car.speed > 5, `${id} full throttle into the railing keeps usable speed (${pin.car.speed.toFixed(1)} m/s)`);
+    assert.ok(
+      Math.abs(pin.car.lateral) < track.barrierOffsetAt(pin.car.s) - 1,
+      `${id} car is thrown clear of the railing (lateral ${Math.abs(pin.car.lateral).toFixed(2)})`,
+    );
+  }
+});
+
 test('inner road-edge barriers on sakura/christmas/whistle bounce like any other barrier', () => {
   for (const id of ['sakura', 'christmas', 'railway']) {
     const track = new Track(TRACK_BY_ID[id]);
